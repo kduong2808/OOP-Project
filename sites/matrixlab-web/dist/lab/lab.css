@@ -1,0 +1,31 @@
+.lab {
+  --lab-sd: #a04016;
+  --lab-cg: #244dab;
+  max-width: 1000px;
+  padding: 28px clamp(14px, 4vw, 36px) 32px;
+}
+[data-theme="dark"] .lab { --lab-sd: #ffac86; --lab-cg: #a9bbff; }
+.lab-back { display: inline-flex; min-height: 44px; align-items: center; color: var(--primary-dark); font-weight: 800; }
+.lab h1 { font-size: clamp(24px, 4vw, 36px); }
+.lab h2 { font-size: clamp(19px, 3vw, 24px); margin-bottom: 4px; }
+.lab p { margin-block: 6px 12px; color: var(--muted); }
+.lab section { margin-top: 16px; padding: clamp(14px, 2.5vw, 22px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.lab button, .lab input, .lab select { min-height: 44px; border: 1px solid var(--control-border); border-radius: 8px; }
+.lab button, .lab input { padding: 7px 11px; background: var(--panel); }
+.lab button:hover:not(:disabled) { background: var(--lavender); }
+.lab #start { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.lab #start:hover { background: var(--accent-hover); }
+.lab-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 10px; margin-top: 12px; }
+.lab-fields label { display: grid; gap: 4px; min-width: 0; color: var(--ink); font-weight: 700; }
+.lab-fields :is(input, select) { width: 100%; min-width: 0; }
+.lab-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px 0; }
+.lab-chart { padding: 6px; border: 1px solid var(--line); border-radius: 10px; }
+.lab canvas { display: block; width: 100%; height: auto; }
+.lab table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lab :is(td, th) { padding: 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lab :is(td, th):first-child { text-align: left; }
+.lab .scroll { overflow: auto; }
+.lab :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 680px) {
+  .lab canvas { min-width: 570px; }
+}
