@@ -1,0 +1,13 @@
+.openai
+.git
+__pycache__
+dist/python/__pycache__
+*.pyc
+test_web.py
+test_file_flows.mjs
+README.md
+REVIEW.md
+.sites-runtime
+.sites-checkout*
+*.tar.gz
+*.zip
