@@ -1,0 +1,21 @@
+__pycache__/
+.pytest_cache/
+.venv/
+build/
+dist/
+!/sites/matrixlab-web/dist/
+*.egg-info/
+
+# Local settings and exported copies
+.env
+.env.*
+!.env.example
+!.env.sample
+.openai/
+.vercel/
+node_modules/
+/MatrixLab_Source_Full_*.zip
+/sites/MatrixLab_Web_Vercel.zip
+/sites/.tools/
+/docs/deliverables/
+/GOAL.md
