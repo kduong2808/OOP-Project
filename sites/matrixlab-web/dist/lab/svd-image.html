@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6fb">
+  <title>MatrixLab · Nén ảnh và giảm nhiễu bằng SVD</title>
+  <link rel="icon" href="../favicon.svg?v=matrix-m3" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <script src="../theme.js?v=switch-1"></script>
+  <link rel="stylesheet" href="lab-fluent.css?v=demo-polish-1">
+  <link rel="stylesheet" href="svd-image.css?v=wipe-1">
+  <link rel="stylesheet" href="../theme-switch.css?v=violet-2">
+</head>
+<body class="f2-body">
+  <header class="f2-topbar">
+    <div class="f2-topbar-inner">
+      <div class="f2-topbar-left">
+        <a class="f2-back-link" href="../index.html">← Bàn tính</a>
+        <div class="f2-brand-group">
+          <img src="../favicon.svg?v=matrix-m3" width="24" height="24" alt="">
+          <span>Phòng thí nghiệm MatrixLab</span>
+        </div>
+        <nav class="f2-pivot" aria-label="Bài thí nghiệm">
+          <a class="f2-pivot-tab" href="index.html">Thí nghiệm CG / SD</a>
+          <a class="f2-pivot-tab" href="svd-image.html" aria-current="page">Nén ảnh &amp; giảm nhiễu SVD</a>
+        </nav>
+      </div>
+      <div class="f2-topbar-right">
+        <div id="engine-pill" class="f2-status-pill" data-state="loading" role="status">
+          <span class="f2-status-dot" aria-hidden="true"></span>
+          <span id="engine-status">Đang tải SVD Jacobi…</span>
+        </div>
+        <button id="retry-engine" type="button" class="f2-btn" hidden>Thử lại</button>
+        <button type="button" id="theme-toggle" class="theme-switch" role="switch" aria-label="Chế độ tối" aria-checked="false" title="Chuyển sáng/tối"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="f2-main">
+    <section class="f2-hero" aria-labelledby="svd-title">
+      <div>
+        <h1 id="svd-title">Nén ảnh và giảm nhiễu bằng SVD</h1>
+        <p>Dùng <strong>SVD Jacobi</strong> tự cài để xem mỗi mức <em>k</em> giữ lại bao nhiêu chi tiết. Thêm nhiễu nếu bạn muốn thử lọc nhiễu.</p>
+      </div>
+      <div class="f2-formula-chip" aria-label="Công thức xấp xỉ SVD bậc k">A<sub>k</sub> = U<sub>k</sub> · Σ<sub>k</sub> · V<sub>k</sub><sup>T</sup></div>
+    </section>
+
+    <div id="error-banner" class="f2-error-bar" role="alert" hidden></div>
+
+    <section class="f2-controls-grid" aria-label="Các bước thiết lập thí nghiệm">
+      <!-- Bước 1 -->
+      <article class="f2-card f2-step-card">
+        <div class="f2-step-header">
+          <h2 class="f2-step-title"><span class="f2-step-num">1</span>Tải ảnh &amp; Thang xám A</h2>
+          <span id="matrix-dim-badge" class="f2-badge">128 × 128</span>
+        </div>
+
+        <label id="dropzone" class="f2-dropzone" for="image-file" tabindex="0">
+          <strong>Chọn hoặc kéo thả ảnh vào đây</strong>
+          <span>Hỗ trợ PNG, JPG, WebP · Tự chuyển sang thang xám</span>
+          <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+        </label>
+
+        <div>
+          <div class="f2-field-label" style="margin-bottom:6px">Ảnh mẫu có sẵn</div>
+          <div class="f2-chip-row" role="group" aria-label="Ảnh mẫu">
+            <button type="button" class="f2-btn chip" data-sample="folds" aria-pressed="true">Nếp gấp</button>
+            <button type="button" class="f2-btn chip" data-sample="portrait" aria-pressed="false">Chân dung</button>
+            <button type="button" class="f2-btn chip" data-sample="grid" aria-pressed="false">Lưới &amp; sóng</button>
+          </div>
+        </div>
+
+        <div class="f2-field-row">
+          <label for="resolution" class="f2-field-label">Kích thước tối đa</label>
+          <select id="resolution" class="f2-select">
+            <option value="64">64 × 64 (nhanh)</option>
+            <option value="96">96 × 96</option>
+            <option value="128" selected>128 × 128 (mặc định)</option>
+            <option value="160">160 × 160 (chi tiết)</option>
+          </select>
+        </div>
+
+        <label class="f2-check">
+          <input id="square-crop" type="checkbox">
+          <span>Cắt vuông ở giữa (1:1) cho ảnh chữ nhật</span>
+        </label>
+
+        <p id="source-info" class="f2-hint">Ma trận A: 128 × 128 = 16.384 giá trị pixel.</p>
+      </article>
+
+      <!-- Bước 2 -->
+      <article class="f2-card f2-step-card">
+        <div class="f2-step-header">
+          <h2 class="f2-step-title"><span class="f2-step-num">2</span>Thêm nhiễu thử (tùy chọn)</h2>
+        </div>
+
+        <div class="f2-field-row">
+          <label for="noise-type" class="f2-field-label">Loại nhiễu</label>
+          <select id="noise-type" class="f2-select">
+            <option value="gaussian" selected>Gaussian (nhiễu cộng)</option>
+            <option value="saltpepper">Muối &amp; tiêu (Salt &amp; Pepper)</option>
+          </select>
+        </div>
+
+        <div class="f2-slider-wrap">
+          <div class="f2-field-label">
+            <label for="noise-slider">Mức nhiễu</label>
+            <input id="noise-input" class="f2-number" type="number" min="0" max="80" step="1" value="0" aria-label="Giá trị mức nhiễu">
+          </div>
+          <input id="noise-slider" class="f2-slider" type="range" min="0" max="80" step="1" value="0">
+        </div>
+
+        <div class="f2-chip-row" role="group" aria-label="Mức nhiễu nhanh">
+          <button type="button" class="f2-btn chip" data-noise="0">Không</button>
+          <button type="button" class="f2-btn chip" data-noise="15">Nhẹ</button>
+          <button type="button" class="f2-btn chip" data-noise="30">Vừa</button>
+          <button type="button" class="f2-btn chip" data-noise="50">Mạnh</button>
+          <button type="button" class="f2-btn" id="reroll-noise" disabled title="Tạo mẫu nhiễu ngẫu nhiên mới">Đổi nhiễu</button>
+        </div>
+
+        <p id="noise-callout" class="f2-callout">Đang ở chế độ thử nén thuần túy (không thêm nhiễu). Kéo mức nhiễu &gt; 0 để thử nghiệm lọc nhiễu.</p>
+      </article>
+
+      <!-- Bước 3 -->
+      <article class="f2-card f2-step-card">
+        <div class="f2-step-header">
+          <h2 class="f2-step-title"><span class="f2-step-num">3</span>Số thành phần giữ lại k</h2>
+          <span id="k-badge" class="f2-badge brand">k = 16 / 128</span>
+        </div>
+
+        <div class="f2-slider-wrap">
+          <div class="f2-field-label">
+            <label for="k-slider">Thành phần kỳ dị giữ lại (k)</label>
+            <input id="k-input" class="f2-number" type="number" min="1" max="128" step="1" value="16" aria-label="Số thành phần giữ lại k">
+          </div>
+          <input id="k-slider" class="f2-slider" type="range" min="1" max="128" step="1" value="16">
+        </div>
+
+        <div class="f2-chip-row" role="group" aria-label="Chọn nhanh k">
+          <button type="button" class="f2-btn chip" data-k="4">k = 4</button>
+          <button type="button" class="f2-btn chip" data-k="16">k = 16</button>
+          <button type="button" class="f2-btn chip" data-k="32">k = 32</button>
+          <button type="button" class="f2-btn chip" data-k="64">k = 64</button>
+          <button type="button" class="f2-btn chip" id="k-max-btn">Tối đa</button>
+          <button type="button" class="f2-btn primary chip" id="k-best-btn" hidden>Chọn k tối ưu</button>
+        </div>
+
+        <p id="tradeoff-callout" class="f2-callout">Đang chờ phân rã SVD Jacobi để dựng lại ảnh từ k thành phần lớn nhất.</p>
+      </article>
+    </section>
+
+    <!-- Bước 4: So sánh 3 ảnh cạnh nhau -->
+    <section class="f2-card" aria-labelledby="compare-heading">
+      <div class="f2-stage-header">
+        <h2 id="compare-heading">So sánh ảnh</h2>
+        <div class="f2-stage-actions">
+          <label class="f2-check">
+            <input id="pixelated-toggle" type="checkbox">
+            <span>Hiển thị sắc nét từng pixel</span>
+          </label>
+          <button type="button" id="download-recon" class="f2-btn" disabled>Tải ảnh tái tạo (.png)</button>
+          <button type="button" id="download-compare" class="f2-btn" disabled>Tải bảng 3 ảnh (.png)</button>
+        </div>
+      </div>
+
+            <div class="wipe-controls">
+        <div class="wipe-modes" role="group" aria-label="Kiểu so sánh ảnh">
+          <button type="button" class="f2-btn" id="compare-grid" aria-pressed="false">Ba ảnh</button>
+          <button type="button" class="f2-btn" id="compare-wipe" aria-pressed="true">Kéo vạch</button>
+        </div>
+        <label id="wipe-source-label">Đối chiếu với
+          <select id="wipe-source" class="f2-btn"><option value="original">Ảnh gốc</option><option value="noisy">Ảnh có nhiễu</option></select>
+        </label>
+      </div>
+      <div id="wipe-view" class="wipe-view" data-frame>
+        <div class="wipe-stage">
+          <canvas id="wipe-base" aria-hidden="true"></canvas>
+          <canvas id="wipe-layer" aria-hidden="true"></canvas>
+          <div class="wipe-labels" aria-hidden="true"><span id="wipe-before-label">Ảnh gốc</span><span>Ảnh tái tạo</span></div>
+          <div class="wipe-line" aria-hidden="true"><span>‹ ›</span></div>
+          <input id="wipe-range" type="range" min="0" max="100" value="50" aria-label="Vị trí vạch so sánh với ảnh tái tạo" disabled>
+          <p id="wipe-status" class="wipe-status" role="status">Đang chờ ảnh tái tạo…</p>
+        </div>
+      </div>
+      <div class="f2-triptych" id="compare-triptych" hidden>
+        <figure class="f2-image-card" style="margin:0">
+          <div class="f2-image-card-top">
+            <h3>Ảnh gốc</h3>
+            <span id="badge-orig" class="f2-badge">Mốc đối chiếu</span>
+          </div>
+          <div class="f2-canvas-frame" data-frame>
+            <canvas id="canvas-original" width="128" height="128" aria-label="Ảnh gốc thang xám"></canvas>
+          </div>
+          <figcaption id="meta-orig" class="f2-image-meta">128 × 128 · 16.384 giá trị pixel</figcaption>
+        </figure>
+
+        <figure class="f2-image-card" style="margin:0">
+          <div class="f2-image-card-top">
+            <h3>Ảnh có nhiễu</h3>
+            <span id="badge-noisy" class="f2-badge">Đầu vào SVD</span>
+          </div>
+          <div class="f2-canvas-frame" data-frame>
+            <canvas id="canvas-noisy" width="128" height="128" aria-label="Ảnh có nhiễu làm đầu vào cho SVD"></canvas>
+          </div>
+          <figcaption id="meta-noisy" class="f2-image-meta">Chưa thêm nhiễu</figcaption>
+        </figure>
+
+        <figure class="f2-image-card highlight" style="margin:0">
+          <div class="f2-image-card-top">
+            <h3>Ảnh tái tạo</h3>
+            <span id="badge-recon" class="f2-badge brand">SVD Jacobi · k = 16</span>
+          </div>
+          <div class="f2-canvas-frame" data-frame>
+            <canvas id="canvas-reconstructed" width="128" height="128" aria-label="Ảnh tái tạo từ k thành phần SVD lớn nhất"></canvas>
+            <div id="svd-busy" class="f2-busy-overlay" hidden>Đang chạy SVD Jacobi…</div>
+          </div>
+          <figcaption id="meta-recon" class="f2-image-meta">Đang chuẩn bị…</figcaption>
+        </figure>
+      </div>
+
+      <!-- Chỉ số bên dưới -->
+      <div class="f2-kpi-grid" aria-label="Chỉ số đánh giá">
+        <div class="f2-kpi">
+          <span class="f2-kpi-label">Thời gian tính</span>
+          <span id="kpi-time" class="f2-kpi-value">—</span>
+          <span id="kpi-time-sub" class="f2-kpi-sub">SVD Jacobi (Python/Wasm) &amp; dựng lại bậc k</span>
+        </div>
+
+        <div class="f2-kpi">
+          <span class="f2-kpi-label">Sai số so với ảnh gốc</span>
+          <span id="kpi-error" class="f2-kpi-value">—</span>
+          <span id="kpi-error-sub" class="f2-kpi-sub">Sai số tương đối Frobenius · RMSE · PSNR</span>
+        </div>
+
+        <div class="f2-kpi">
+          <span class="f2-kpi-label">Số giá trị cần lưu</span>
+          <span id="kpi-storage" class="f2-kpi-value">—</span>
+          <span id="kpi-storage-sub" class="f2-kpi-sub">Đo lượng dữ liệu biểu diễn k(m + n + 1); dung lượng tệp thực tế còn tùy cách lưu.</span>
+        </div>
+
+        <div class="f2-kpi">
+          <span class="f2-kpi-label">Năng lượng giữ lại &amp; Hạng</span>
+          <span id="kpi-energy" class="f2-kpi-value">—</span>
+          <span id="kpi-energy-sub" class="f2-kpi-sub">Tỉ lệ ∑σᵢ² và hạng số từ SVD Jacobi</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Biểu đồ phân tích sự đánh đổi -->
+    <section class="f2-card f2-charts-grid" aria-label="Biểu đồ phân tích theo k">
+      <div class="f2-chart-box">
+        <h3>Sai số RMSE so với ảnh gốc theo k (nhấn lên đồ thị để chọn k)</h3>
+        <div class="f2-chart-wrap">
+          <canvas id="error-chart" width="560" height="220" aria-label="Đồ thị sai số RMSE theo số thành phần giữ lại k"></canvas>
+        </div>
+        <p id="curve-hint" class="f2-hint">Khi có nhiễu, sai số thường giảm tới đáy ở vùng k vừa phải rồi tăng lại khi k lớn mang nhiễu vào ảnh.</p>
+      </div>
+
+      <div class="f2-chart-box">
+        <h3>Phổ giá trị kỳ dị log₁₀(σᵢ)</h3>
+        <div class="f2-chart-wrap">
+          <canvas id="spectrum-chart" width="560" height="220" aria-label="Đồ thị phổ giá trị kỳ dị của ảnh đầu vào"></canvas>
+        </div>
+        <p class="f2-hint">Các giá trị kỳ dị đầu mang cấu trúc chính; phần đuôi nhỏ và phẳng thường chứa nhiễu.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="svd-image.js?v=demo-polish-1"></script>
+</body>
+</html>
