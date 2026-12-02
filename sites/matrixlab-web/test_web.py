@@ -290,6 +290,43 @@ class WebBridgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             call("project", payload)
 
+    def test_svd_image_compression_and_denoising_with_jacobi(self):
+        rng = np.random.default_rng(123)
+        x = np.linspace(0, 1, 24)
+        xx, yy = np.meshgrid(x, x)
+        clean = 128.0 + 70.0 * np.outer(np.sin(np.pi * x), np.cos(np.pi * x))
+        noisy = np.clip(clean + rng.normal(0.0, 22.0, size=clean.shape), 0.0, 255.0)
+        result = call("svd_image", dict(rows=24, cols=24, data=noisy.ravel().tolist()))
+        self.assertIn("Jacobi", result["backend"])
+        self.assertEqual(result["rows"], 24)
+        self.assertEqual(result["cols"], 24)
+        self.assertEqual(result["kMax"], 24)
+        self.assertGreaterEqual(result["ms"], 0.0)
+        u = np.asarray(result["u"])
+        s = np.asarray(result["s"])
+        vh = np.asarray(result["vh"])
+        np.testing.assert_allclose((u * s) @ vh, noisy, atol=1e-10)
+        # Truncated reconstruction at low rank k=2 filters noise vs noisy input
+        k = 2
+        denoised = np.clip((u[:, :k] * s[:k]) @ vh[:k, :], 0.0, 255.0)
+        self.assertLess(np.linalg.norm(denoised - clean), np.linalg.norm(noisy - clean))
+
+    def test_svd_image_rectangular_and_validation(self):
+        rect = np.arange(12.0).reshape(3, 4)
+        result = call("svd_image", dict(rows=3, cols=4, data=rect.ravel().tolist()))
+        self.assertEqual(result["kMax"], 3)
+        u = np.asarray(result["u"])
+        s = np.asarray(result["s"])
+        vh = np.asarray(result["vh"])
+        np.testing.assert_allclose((u * s) @ vh, rect, atol=1e-11)
+        for bad in (
+            dict(rows=0, cols=4, data=[]),
+            dict(rows=2, cols=2, data=[1.0, 2.0, 3.0]),
+            dict(rows=2, cols=2, data=[1.0, 2.0, 3.0, float("nan")]),
+        ):
+            with self.assertRaises(ValueError):
+                dispatch(json.dumps(dict(action="svd_image", payload=bad)))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

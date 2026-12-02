@@ -3,11 +3,13 @@ import base64
 import json
 from pathlib import Path
 import tempfile
+import time
 from itertools import islice
 
 import numpy as np
 
 from computations import DENSE_BACKENDS, calculate
+from jacobi import jacobi_svd, numerical_rank
 from matrix_files import Matrix, read_matrix_file, write_matrix_file
 from project_store import import_desktop_project, matrix_record, validate_project
 from row_reduction import ROW_OPERATIONS, SOLVE_RREF, reduce_rows
@@ -109,6 +111,43 @@ def dispatch(request):
         return json.dumps(dict(components=components, previews=previews, metrics=metrics,
                                details=details.strip(), ms=ms, backend=f"{backend} · WebAssembly",
                                matrix=describe(a), steps=steps), ensure_ascii=False, allow_nan=False)
+    if action == "svd_image":
+        if not isinstance(payload, dict):
+            raise ValueError("Dữ liệu ảnh không hợp lệ.")
+        rows, cols, data = payload.get("rows"), payload.get("cols"), payload.get("data")
+        if type(rows) is not int or type(cols) is not int or not (1 <= rows <= 512 and 1 <= cols <= 512):
+            raise ValueError("Kích thước ảnh phải từ 1 × 1 đến 512 × 512.")
+        if rows * cols > 400_000:
+            raise ValueError("Ảnh vượt quá giới hạn 400.000 pixel.")
+        if not isinstance(data, list) or len(data) != rows * cols:
+            raise ValueError("Số lượng pixel không khớp kích thước ảnh.")
+        try:
+            matrix = np.asarray(data, dtype=float).reshape((rows, cols))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Ma trận pixel phải là số thực hợp lệ.") from exc
+        if not np.isfinite(matrix).all():
+            raise ValueError("Ma trận ảnh chứa giá trị không hữu hạn.")
+        try:
+            start = time.perf_counter()
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                u, s, vh = jacobi_svd(matrix)
+                rank = numerical_rank(s, matrix.shape)
+            ms = (time.perf_counter() - start) * 1000.0
+        except FloatingPointError as exc:
+            raise ValueError("Phép tính SVD vượt miền số hữu hạn.") from exc
+        if not (np.isfinite(u).all() and np.isfinite(s).all() and np.isfinite(vh).all()):
+            raise ValueError("Kết quả SVD chứa giá trị không hữu hạn.")
+        return json.dumps({
+            "rows": rows,
+            "cols": cols,
+            "kMax": int(min(rows, cols)),
+            "numericalRank": int(rank),
+            "u": u.tolist(),
+            "s": s.tolist(),
+            "vh": vh.tolist(),
+            "ms": float(ms),
+            "backend": "Jacobi một phía (MatrixLab) · WebAssembly",
+        }, ensure_ascii=False, allow_nan=False)
     if action == "parse":
         return json.dumps(describe(matrix_record(payload)), ensure_ascii=False, allow_nan=False)
     if action == "project":
