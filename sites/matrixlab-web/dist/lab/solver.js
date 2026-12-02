@@ -106,6 +106,13 @@ class Iteration {
   }
   solutionError(){return norm(this.x.map((v,i)=>v-this.system.exact[i]))/(norm(this.system.exact)||1);}
 }
+function convergenceSummary(cg, sd, tolerance) {
+  return [['CG', cg], ['SD', sd]].map(([name, run]) => {
+    const steps = run.history.length - 1;
+    const outcome = run.history.at(-1) <= tolerance ? 'hội tụ sau' : 'chưa đạt dung sai sau';
+    return name + ' ' + outcome + ' ' + steps + ' vòng';
+  }).join(' · ') + '.';
+}
 function* benchmarkSteps(config){
   for(const n of config.sizes){
     const system=new TridiagonalSystem(config.presets[5],config.seed,n);

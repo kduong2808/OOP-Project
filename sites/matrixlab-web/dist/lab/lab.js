@@ -50,7 +50,7 @@ function render(){
  });
  c.setLineDash([]);
  el('summary').innerHTML=table(['Phương pháp','Bước','Phần dư','Sai số nghiệm','Thời gian (ms)'],runs.map((r,i)=>[labels[i],r.history.length-1,r.history.at(-1).toExponential(3),r.solutionError().toExponential(3),r.ms.toFixed(3)]));
- el('status').textContent=runs.every(r=>r.done)?(runs.every(r=>r.history.at(-1)<=LAB_CONFIG.tolerance)?'Cả hai phương pháp đạt dung sai.':'Đã đạt giới hạn số bước.'):(timer?'Đang chạy':'Sẵn sàng chạy từng bước');
+ el('status').textContent=runs.every(r=>r.done)?convergenceSummary(runs[1],runs[0],LAB_CONFIG.tolerance):(timer?'Đang chạy':'Sẵn sàng chạy từng bước');
 }
 function reset(){stop();benchmarkVersion++;el('bench').disabled=false;const input=el('seed');if(!input.value||!input.checkValidity()){input.value=LAB_CONFIG.seed;}usedSeed=Number(input.value);
  const preset=LAB_CONFIG.presets[el('preset').selectedIndex],s=new TridiagonalSystem(preset,usedSeed);
@@ -71,6 +71,12 @@ function download(name,blob){if(blob) downloadFile(blob,name);}
 const csv=(name,records)=>download(name,new Blob([records.map(r=>r.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
 LAB_CONFIG.presets.forEach(p=>el('preset').add(new Option(p.name)));
 el('seed').value=LAB_CONFIG.seed;el('seed').onchange=el('preset').onchange=el('reset').onclick=reset;
+document.addEventListener('matrixlab:experimentchange', ({detail}) => {
+  if (detail !== 'linear-tab' && timer) {
+    stop();
+    render();
+  }
+});
 el('start').onclick=start;el('pause').onclick=()=>{stop();render();};el('step').onclick=()=>{stop();advance();};el('speed').onchange=()=>{if(timer)start();};
 el('png').onclick=()=>el('chart').toBlob(blob=>download('phan-du.png',blob));
 el('csv').onclick=()=>csv('phan-du.csv',[['method','iteration','relative_residual'],...runs.flatMap((run,i)=>run.history.map((r,k)=>[labels[i],k,r]))]);

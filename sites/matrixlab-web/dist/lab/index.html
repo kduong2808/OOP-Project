@@ -1,15 +1,120 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MatrixLab · So sánh bộ giải</title>
-<meta name="theme-color" content="#f5f6fb"><link rel="icon" href="../favicon.svg?v=matrix-m3" type="image/svg+xml"><script src="../theme.js"></script><link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="../workbench-theme.css?v=focused-layout"><link rel="stylesheet" href="lab.css?v=focused-layout"></head>
-<body><main class="lab"><a class="lab-back" href="../index.html">← Bàn tính</a><h1>So sánh hai phương pháp giải AX = B</h1><p>Gradient liên hợp (CG) và giảm dốc nhất (SD) cùng xuất phát từ X = 0. Phần dư tương đối được tính lại từ AX − B sau mỗi bước.</p>
-<section aria-labelledby="lab-config-heading"><h2 id="lab-config-heading">Cấu hình thí nghiệm</h2>
-<div class="lab-fields"><label>Dữ liệu mẫu <select id="preset"></select></label><label>Seed <input type="number" id="seed" min="0" max="4294967295" step="1"></label><label>Tốc độ <select id="speed"><option value="500">2 bước/s</option><option value="100" selected>10 bước/s</option><option value="25">40 bước/s</option></select></label></div>
-<p id="system"></p><div class="lab-actions"><button id="start">Chạy</button><button id="pause">Tạm dừng</button><button id="step">Một bước</button><button id="reset">Đặt lại</button></div></section>
-<section aria-labelledby="lab-residual-heading"><h2 id="lab-residual-heading">Hội tụ theo phần dư</h2><p role="status" id="status"></p>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6fb">
+  <title>MatrixLab · Thí nghiệm CG / SD</title>
+  <link rel="icon" href="../favicon.svg?v=matrix-m3" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <script src="../theme.js?v=switch-1"></script>
+  <link rel="stylesheet" href="lab-fluent.css?v=demo-polish-1">
+  <link rel="stylesheet" href="lab.css?v=demo-polish-1">
+  <link rel="stylesheet" href="../theme-switch.css?v=violet-2">
+</head>
+<body class="f2-body">
+  <header class="f2-topbar">
+    <div class="f2-topbar-inner">
+      <div class="f2-topbar-left">
+        <a class="f2-back-link" href="../index.html">← Bàn tính</a>
+        <div class="f2-brand-group">
+          <img src="../favicon.svg?v=matrix-m3" width="24" height="24" alt="">
+          <span>Phòng thí nghiệm MatrixLab</span>
+        </div>
+        <nav class="f2-pivot" aria-label="Bài thí nghiệm">
+          <a class="f2-pivot-tab" href="index.html" aria-current="page">Thí nghiệm CG / SD</a>
+          <a class="f2-pivot-tab" href="svd-image.html">Nén ảnh &amp; giảm nhiễu SVD</a>
+        </nav>
+      </div>
+      <div class="f2-topbar-right">
+        <button type="button" id="theme-toggle" class="theme-switch" role="switch" aria-label="Chế độ tối" aria-checked="false" title="Chuyển sáng/tối"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="f2-main lab">
+    <section class="f2-hero" aria-labelledby="cg-heading">
+      <div>
+        <h1 id="cg-heading">So sánh hai phương pháp giải <span>AX = B</span></h1>
+        <p>Gradient liên hợp (CG) và giảm dốc nhất (SD) cùng xuất phát từ X = 0. Xem phần dư thay đổi sau mỗi bước.</p>
+      </div>
+    </section>
+<div class="experiment-tabs" role="tablist" aria-label="Bài tập CG và SD">
+  <button type="button" role="tab" id="heat-tab" aria-selected="true" aria-controls="heat-lab">Bản đồ nhiệt</button>
+  <button type="button" role="tab" id="linear-tab" aria-selected="false" aria-controls="linear-panel" tabindex="-1">Hệ phương trình</button>
+</div>
+<section id="heat-lab" role="tabpanel" aria-labelledby="heat-tab">
+  <header class="heat-heading">
+    <div>
+      <h2 id="heat-heading">Bản đồ nhiệt của tấm kim loại</h2>
+      <p>Đặt nhiệt độ trên bốn cạnh. Mỗi bước cho thấy nghiệm CG và SD tiến gần phân bố nhiệt ổn định.</p>
+    </div>
+    <div class="f2-formula-chip">4T − T<sub>trên</sub> − T<sub>dưới</sub> − T<sub>trái</sub> − T<sub>phải</sub> = 0</div>
+  </header>
+  <div class="heat-workspace">
+    <div class="heat-control">
+      <form id="heat-settings">
+        <h3>Điều kiện biên</h3>
+        <div class="heat-fields">
+          <label>Cạnh trên (°C)<input id="heat-top" type="number" min="0" max="120" step="1" value="100" required></label>
+          <label>Cạnh phải (°C)<input id="heat-right" type="number" min="0" max="120" step="1" value="50" required></label>
+          <label>Cạnh dưới (°C)<input id="heat-bottom" type="number" min="0" max="120" step="1" value="15" required></label>
+          <label>Cạnh trái (°C)<input id="heat-left" type="number" min="0" max="120" step="1" value="30" required></label>
+        </div>
+        <label class="heat-size">Lưới bên trong
+          <select id="heat-size"><option value="8">8 × 8</option><option value="16" selected>16 × 16</option><option value="24">24 × 24</option></select>
+        </label>
+        <button type="submit" class="f2-btn">Áp dụng điều kiện biên</button>
+      </form>
+      <div class="lab-actions">
+        <button type="button" class="f2-btn primary" id="heat-run">Chạy</button>
+        <button type="button" class="f2-btn" id="heat-pause" disabled>Tạm dừng</button>
+        <button type="button" class="f2-btn" id="heat-step">Một bước</button>
+        <button type="button" class="f2-btn" id="heat-reset">Đặt lại nghiệm</button>
+      </div>
+      <p id="heat-status" role="status"></p>
+    </div>
+    <div class="heat-results">
+      <p id="heat-start-guide" class="heat-start-guide">Nhấn <strong>Chạy</strong> hoặc <strong>Một bước</strong> để bắt đầu từ nhiệt độ trong tấm bằng 0 °C.</p>
+      <div class="heat-maps">
+        <figure class="heat-map">
+          <figcaption><strong>Gradient liên hợp</strong><span>CG</span></figcaption>
+          <canvas id="heat-cg" role="img" aria-label="Bản đồ nhiệt của nghiệm CG"></canvas>
+          <div class="heat-metrics"><span>Vòng <b id="heat-cg-step">0</b></span><span>Phần dư <b id="heat-cg-res">—</b></span></div>
+        </figure>
+        <figure class="heat-map">
+          <figcaption><strong>Giảm dốc nhất</strong><span>SD</span></figcaption>
+          <canvas id="heat-sd" role="img" aria-label="Bản đồ nhiệt của nghiệm SD"></canvas>
+          <div class="heat-metrics"><span>Vòng <b id="heat-sd-step">0</b></span><span>Phần dư <b id="heat-sd-res">—</b></span></div>
+        </figure>
+      </div>
+      <div class="heat-legend" aria-label="Thang màu nhiệt độ chung">
+        <div class="heat-gradient"></div>
+        <div><span>0 °C</span><span id="heat-mid"></span><span id="heat-max"></span></div>
+      </div>
+      <p class="heat-note">Cùng thang màu, cùng dung sai 10⁻⁵. Các vòng lặp biểu thị tiến độ giải hệ, không phải thời gian truyền nhiệt.</p>
+    </div>
+  </div>
+</section>
+<div id="linear-panel" role="tabpanel" aria-labelledby="linear-tab" hidden>
+<section id="linear-lab" aria-labelledby="lab-config-heading"><div class="linear-toolbar"><h2 id="lab-config-heading">Cấu hình thí nghiệm</h2>
+<details class="lab-download"><summary class="f2-btn">Tải xuống</summary><div class="lab-download-options">
+ <button type="button" class="f2-btn" id="csv">Lịch sử · CSV</button>
+ <button type="button" class="f2-btn" id="png">Đồ thị · PNG</button>
+ <button type="button" class="f2-btn" id="json">Cấu hình · JSON</button>
+ <button type="button" class="f2-btn" id="benchCsv" disabled>Benchmark · CSV</button>
+ <button type="button" class="f2-btn" id="session">Phiên A và B để đối chiếu LU</button>
+ <button type="button" class="f2-btn" id="bundle">Toàn bộ thí nghiệm · ZIP</button>
+</div></details></div><p id="bundleStatus" role="status"></p>
+<div class="lab-fields"><label>Dữ liệu mẫu <select id="preset"></select></label><label>Seed <input type="number" id="seed" min="0" max="4294967295" step="1" aria-describedby="seed-note"><small id="seed-note">Dùng cùng seed để lặp lại dữ liệu mẫu.</small></label><label>Tốc độ <select id="speed"><option value="500">2 bước/s</option><option value="100" selected>10 bước/s</option><option value="25">40 bước/s</option></select></label></div>
+<p id="system"></p><div class="lab-actions"><button type="button" class="f2-btn primary" id="start">Chạy</button><button type="button" class="f2-btn" id="pause">Tạm dừng</button><button type="button" class="f2-btn" id="step">Một bước</button><button type="button" class="f2-btn" id="reset">Đặt lại</button></div></section>
+<section aria-labelledby="lab-residual-heading"><h2 id="lab-residual-heading">Hội tụ theo phần dư</h2><p>Phần dư cho biết nghiệm hiện tại thỏa mãn AX = B đến mức nào.</p><p class="lab-outcome" role="status" id="status"></p>
 <div class="lab-chart scroll" tabindex="0" role="region" aria-label="Vùng cuộn đồ thị phần dư"><canvas id="chart" width="900" height="300" aria-label="Đồ thị log₁₀ phần dư. SD dùng nét đứt, CG dùng nét liền."></canvas></div><div id="summary" class="scroll" tabindex="0" role="region" aria-label="Bảng kết quả SD và CG"></div>
-<div class="lab-actions"><button id="csv">Xuất lịch sử CSV</button><button id="png">Xuất đồ thị PNG</button><button id="json">Xuất cấu hình JSON</button></div></section>
+</section>
 <section><h2>Nghiệm theo từng ẩn</h2><p>So sánh nghiệm chuẩn với x của SD và CG tại bước hiện tại. Các giá trị của bài toán mẫu là vô thứ nguyên.</p><div class="lab-chart scroll" tabindex="0" role="region" aria-label="Vùng cuộn đồ thị nghiệm"><canvas id="solution" width="900" height="300" aria-label="Nghiệm chuẩn, nghiệm SD và nghiệm CG theo chỉ số ẩn"></canvas></div></section>
-<section><h2>Đo theo kích thước N</h2><p>Cùng hệ ba đường chéo và seed đang chọn. Thời gian tính bằng ms, gồm bước lặp và kiểm tra phần dư.</p><div class="lab-actions"><button id="bench">Chạy benchmark</button><button id="benchCsv" disabled>Xuất benchmark CSV</button></div><div id="results" class="scroll" tabindex="0" role="region" aria-label="Bảng benchmark theo kích thước N"></div></section>
-<section><h2>Kiểm tra lại bằng LU</h2><p>Tải tệp rồi chọn Mở dự án ở Bàn tính để giải cùng hệ AX = B bằng LU. Tệp cũng dùng được trên desktop.</p><button id="session">Xuất phiên A và B</button></section>
-<section><h2>Lưu toàn bộ kết quả</h2><button id="bundle">Tải thí nghiệm hiện tại (.zip)</button><span id="bundleStatus" role="status"></span></section>
+<section><h2>Đo theo kích thước N</h2><p>Cùng hệ ba đường chéo và seed đang chọn. Thời gian tính bằng ms, gồm bước lặp và kiểm tra phần dư.</p><div class="lab-actions"><button type="button" class="f2-btn primary" id="bench">Đo thời gian theo kích thước</button></div><div id="results" class="scroll" tabindex="0" role="region" aria-label="Bảng benchmark theo kích thước N"></div></section>
+</div>
 </main>
-<script src="vendor/jszip.min.js"></script><script src="config.js"></script><script src="solver.js"></script><script type="module" src="lab.js?v=focused-layout"></script></body></html>
+<script src="vendor/jszip.min.js"></script><script src="config.js"></script><script src="solver.js?v=summary-1"></script><script type="module" src="lab.js?v=demo-polish-1"></script><script type="module" src="lab-tabs.js?v=1"></script><script type="module" src="heat-lab.js?v=3"></script></body></html>

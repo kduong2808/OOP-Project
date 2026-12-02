@@ -194,14 +194,17 @@ onmessage=async ({data:{id,action,payload}})=>{
     window.testSavedFile[1].includes('<!doctype html>'));
   await picker.waitFor({state:'hidden'});
   await page.goto(`${url}/lab/index.html`);
+  await page.getByRole('tab', {name:'Hệ phương trình'}).click();
+  const downloads = locator('.lab-download summary');
   await page.waitForFunction(() => document.getElementById('csv')?.onclick);
   for (const [control,ext] of [['csv','csv'],['png','png'],['json','json'],['session','matrixlab'],['bundle','zip']]) {
+    await downloads.click();
     await locator('#'+control).click();
     try { await save(ext); }
     catch (error) { throw new Error(`Lab export ${control} failed`, {cause:error}); }
   }
   await locator('#bench').click();
-  await page.waitForSelector('#benchCsv:enabled');
+  await downloads.click();
   await locator('#benchCsv').click();
   await save('csv');
   console.log('Passed file pickers A/B/project, OCR review with fixture, format round-trips, result export and Lab downloads.');
