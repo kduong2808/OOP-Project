@@ -83,6 +83,77 @@ def jacobi_svd(values):
     return u, s*peak, v[:,order].conj().T
 
 
+def _denoise_patch_groups(image, sigma):
+    """Group overlapping patches, truncate their SVDs, then combine estimates."""
+    height, width, channels = image.shape
+    if sigma <= 0 or min(height, width) < 2:
+        return image.copy()
+
+    # Browser-sized search, following Guo et al. (2016), Sec. III-A–C.
+    side = min(8, max(2, min(height, width) // 2))
+    stride = min(side, 4 if max(height, width) <= 128 else 6)
+    patch_rows, patch_cols = height - side + 1, width - side + 1
+    windows = np.lib.stride_tricks.sliding_window_view(image, (side, side), axis=(0, 1))
+    patches = windows.transpose(0, 1, 3, 4, 2).reshape(patch_rows, patch_cols, -1)
+    features = side * side * channels
+    offsets = np.arange(side)[:, None] * width + np.arange(side)
+    estimates = np.zeros((height * width, channels))
+    weights = np.zeros(height * width)
+
+    def reference_positions(length):
+        return list(range(0, length - 1, stride)) + [length - 1]
+
+    references = [(r, c) for r in reference_positions(patch_rows)
+                  for c in reference_positions(patch_cols)]
+    search_offsets = np.arange(-16, 17, 2)
+    for start in range(0, len(references), 32):
+        groups = []
+        for row, col in references[start:start + 32]:
+            # Search up to 16 pixels away on a two-pixel grid, including the reference.
+            rr = row + search_offsets
+            cc = col + search_offsets
+            rr = rr[(rr >= 0) & (rr < patch_rows)]
+            cc = cc[(cc >= 0) & (cc < patch_cols)]
+            candidates = patches[rr[:, None], cc].reshape(-1, features)
+            differences = candidates - patches[row, col]
+            distances = np.einsum('ij,ij->i', differences, differences)
+            reference = np.searchsorted(rr, row) * cc.size + np.searchsorted(cc, col)
+            distances[reference] = -1
+            count = min(20, candidates.shape[0])
+            chosen = np.argpartition(distances, count - 1)[:count]
+            origin = rr[chosen // cc.size] * width + cc[chosen % cc.size]
+            groups.append((candidates[chosen], origin))
+
+        # Some boundary groups have fewer candidates. Batch only equal-sized SVDs.
+        for count in sorted({len(group) for group, _ in groups}):
+            same_size = [(group, origin) for group, origin in groups if len(group) == count]
+            matrices, origins = map(np.stack, zip(*same_size))
+            u, singular, vh = np.linalg.svd(matrices, full_matrices=False)
+            # Eq. (22) expressed as total noise energy over the samples in a group.
+            tail_energy = np.cumsum(singular[:, ::-1] ** 2, axis=1)[:, ::-1]
+            rank = np.maximum(1, np.count_nonzero(tail_energy > features * count * sigma**2, axis=1))
+            retained = np.arange(singular.shape[1]) < rank[:, None]
+            filtered = (u * (singular * retained)[:, None, :]) @ vh
+            group_weight = np.maximum(1, count - rank) / count
+            indices = (origins[:, :, None, None] + offsets).ravel()
+            values = filtered.reshape(-1, count, side, side, channels)
+            weighted_values = values * group_weight[:, None, None, None, None]
+            np.add.at(estimates, indices, weighted_values.reshape(-1, channels))
+            pixel_weights = np.broadcast_to(group_weight[:, None, None, None], values.shape[:-1])
+            np.add.at(weights, indices, pixel_weights.ravel())
+
+    return (estimates / weights[:, None]).reshape(image.shape)
+
+
+def denoise_image_patches(image, sigma):
+    """Two patch-group passes with residual back projection (Guo et al., Sec. III-D)."""
+    first = _denoise_patch_groups(image, sigma)
+    residual = image - first
+    remaining_sigma = 0.65 * np.sqrt(max(0.0, sigma**2 - np.mean(residual**2)))
+    projected = first + 0.5 * residual
+    return np.clip(_denoise_patch_groups(projected, remaining_sigma), 0, 255)
+
+
 class SingularSpectrum:
     """Rank and retained components under the same relative threshold."""
 

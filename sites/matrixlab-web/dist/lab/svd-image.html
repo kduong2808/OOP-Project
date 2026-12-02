@@ -43,7 +43,7 @@
     <section class="f2-hero" aria-labelledby="svd-title">
       <div>
         <h1 id="svd-title">Nén ảnh và giảm nhiễu bằng SVD</h1>
-        <p>Dùng <strong>SVD Jacobi</strong> tự cài để xem mỗi mức <em>k</em> giữ lại bao nhiêu chi tiết. Thêm nhiễu nếu bạn muốn thử lọc nhiễu.</p>
+        <p>Dùng <strong>SVD Jacobi</strong> để xem mỗi mức <em>k</em> giữ lại bao nhiêu chi tiết. Chế độ Gaussian lọc theo nhóm vùng ảnh trước khi nén.</p>
       </div>
       <div class="f2-formula-chip" aria-label="Công thức xấp xỉ SVD bậc k">A<sub>k</sub> = U<sub>k</sub> · Σ<sub>k</sub> · V<sub>k</sub><sup>T</sup></div>
     </section>
@@ -54,13 +54,13 @@
       <!-- Bước 1 -->
       <article class="f2-card f2-step-card">
         <div class="f2-step-header">
-          <h2 class="f2-step-title"><span class="f2-step-num">1</span>Tải ảnh &amp; Thang xám A</h2>
+          <h2 class="f2-step-title"><span class="f2-step-num">1</span>Tải ảnh &amp; Ma trận A</h2>
           <span id="matrix-dim-badge" class="f2-badge">128 × 128</span>
         </div>
 
         <label id="dropzone" class="f2-dropzone" for="image-file" tabindex="0">
           <strong>Chọn hoặc kéo thả ảnh vào đây</strong>
-          <span>Hỗ trợ PNG, JPG, WebP · Tự chuyển sang thang xám</span>
+          <span>Hỗ trợ PNG, JPG, WebP · Ảnh màu và ảnh xám</span>
           <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
         </label>
 
@@ -192,7 +192,7 @@
             <span id="badge-orig" class="f2-badge">Mốc đối chiếu</span>
           </div>
           <div class="f2-canvas-frame" data-frame>
-            <canvas id="canvas-original" width="128" height="128" aria-label="Ảnh gốc thang xám"></canvas>
+            <canvas id="canvas-original" width="128" height="128" aria-label="Ảnh gốc"></canvas>
           </div>
           <figcaption id="meta-orig" class="f2-image-meta">128 × 128 · 16.384 giá trị pixel</figcaption>
         </figure>
@@ -269,6 +269,6 @@
     </section>
   </main>
 
-  <script type="module" src="svd-image.js?v=demo-polish-1"></script>
+  <script type="module" src="svd-image.js?v=patches-1"></script>
 </body>
 </html>

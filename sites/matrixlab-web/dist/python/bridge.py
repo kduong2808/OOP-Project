@@ -9,7 +9,7 @@ from itertools import islice
 import numpy as np
 
 from computations import DENSE_BACKENDS, calculate
-from jacobi import jacobi_svd, numerical_rank
+from jacobi import denoise_image_patches, jacobi_svd, numerical_rank
 from matrix_files import Matrix, read_matrix_file, write_matrix_file
 from project_store import import_desktop_project, matrix_record, validate_project
 from row_reduction import ROW_OPERATIONS, SOLVE_RREF, reduce_rows
@@ -119,6 +119,18 @@ def dispatch(request):
             raise ValueError("Kích thước ảnh phải từ 1 × 1 đến 512 × 512.")
         if rows * cols > 400_000:
             raise ValueError("Ảnh vượt quá giới hạn 400.000 pixel.")
+        channels = payload.get("channels", 1)
+        if type(channels) is not int or channels not in (1, 3):
+            raise ValueError("Ảnh phải có một kênh xám hoặc ba kênh RGB.")
+        sigma = payload.get("gaussianSigma", 0)
+        if type(sigma) not in (int, float) or not 0 <= sigma <= 80:
+            raise ValueError("Độ lệch chuẩn Gaussian phải nằm trong khoảng 0 đến 80.")
+        height, width = rows, cols
+        # RGB samples are packed along the longer axis by the image editor.
+        if cols >= rows:
+            cols *= channels
+        else:
+            rows *= channels
         if not isinstance(data, list) or len(data) != rows * cols:
             raise ValueError("Số lượng pixel không khớp kích thước ảnh.")
         try:
@@ -130,9 +142,19 @@ def dispatch(request):
         try:
             start = time.perf_counter()
             with np.errstate(over="raise", invalid="raise", divide="raise"):
+                if sigma > 0:
+                    if width >= height:
+                        image = matrix.reshape(height, width, channels)
+                    else:
+                        image = matrix.reshape(height, channels, width).transpose(0, 2, 1)
+                    filtered = denoise_image_patches(image, sigma)
+                    if width < height:
+                        filtered = filtered.transpose(0, 2, 1)
+                    matrix = filtered.reshape(rows, cols)
+                svd_start = time.perf_counter()
                 u, s, vh = jacobi_svd(matrix)
                 rank = numerical_rank(s, matrix.shape)
-            ms = (time.perf_counter() - start) * 1000.0
+            ms = (time.perf_counter() - svd_start) * 1000.0
         except FloatingPointError as exc:
             raise ValueError("Phép tính SVD vượt miền số hữu hạn.") from exc
         if not (np.isfinite(u).all() and np.isfinite(s).all() and np.isfinite(vh).all()):
@@ -146,6 +168,7 @@ def dispatch(request):
             "s": s.tolist(),
             "vh": vh.tolist(),
             "ms": float(ms),
+            "denoiseMs": (svd_start - start) * 1000.0 if sigma > 0 else 0,
             "backend": "Jacobi một phía (MatrixLab) · WebAssembly",
         }, ensure_ascii=False, allow_nan=False)
     if action == "parse":

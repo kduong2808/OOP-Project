@@ -18,6 +18,7 @@ const state = {
   k: 16,
   rows: 128,
   cols: 128,
+  channels: 1,
   orig: null,
   noisy: null,
   origNorm: 0,
@@ -71,18 +72,25 @@ function mulberry32(seed) {
   };
 }
 
-function drawGrayMatrixToCanvas(canvas, matrix, rows, cols) {
+// Extend the longer matrix dimension for RGB, keeping the same range of ranks.
+function channelIndex(pixel, channel) {
+  const { rows, cols, channels } = state;
+  if (channels === 1) return pixel;
+  if (cols >= rows) return pixel * 3 + channel;
+  const row = Math.floor(pixel / cols);
+  return (row * 3 + channel) * cols + pixel % cols;
+}
+
+function drawMatrixToCanvas(canvas, matrix) {
+  const { rows, cols } = state;
   canvas.width = cols;
   canvas.height = rows;
   const ctx = canvas.getContext('2d');
   const imgData = ctx.createImageData(cols, rows);
   const out = imgData.data;
-  for (let i = 0; i < matrix.length; i++) {
-    const v = Math.max(0, Math.min(255, Math.round(matrix[i])));
+  for (let i = 0; i < rows * cols; i++) {
     const p = i * 4;
-    out[p] = v;
-    out[p + 1] = v;
-    out[p + 2] = v;
+    for (let c = 0; c < 3; c++) out[p + c] = Math.round(matrix[channelIndex(i, c)]);
     out[p + 3] = 255;
   }
   ctx.putImageData(imgData, 0, 0);
@@ -199,7 +207,7 @@ function generateSampleCanvas(kind, size) {
   return canvas;
 }
 
-function extractGrayscaleFromSource() {
+function extractImageFromSource() {
   const target = state.resolution;
   const off = document.createElement('canvas');
   const ctx = off.getContext('2d');
@@ -235,15 +243,24 @@ function extractGrayscaleFromSource() {
   state.rows = off.height;
   state.cols = off.width;
   const rgba = ctx.getImageData(0, 0, off.width, off.height).data;
-  const gray = new Float64Array(off.width * off.height);
-  let sumSq = 0;
-  for (let i = 0; i < gray.length; i++) {
-    const p = i * 4;
-    const lum = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
-    gray[i] = lum;
-    sumSq += lum * lum;
+  const totalPixels = state.rows * state.cols;
+  state.channels = 1;
+  for (let p = 0; p < rgba.length; p += 4) {
+    if (rgba[p] !== rgba[p + 1] || rgba[p] !== rgba[p + 2]) {
+      state.channels = 3;
+      break;
+    }
   }
-  state.orig = gray;
+  const matrix = new Float64Array(totalPixels * state.channels);
+  let sumSq = 0;
+  for (let i = 0; i < totalPixels; i++) {
+    for (let c = 0; c < state.channels; c++) {
+      const value = rgba[i * 4 + c];
+      matrix[channelIndex(i, c)] = value;
+      sumSq += value * value;
+    }
+  }
+  state.orig = matrix;
   state.origNorm = Math.sqrt(sumSq);
 
   const kMax = Math.min(state.rows, state.cols);
@@ -255,13 +272,13 @@ function extractGrayscaleFromSource() {
   setSliderFill($('k-slider'));
   $('k-max-btn').textContent = `Tối đa (${kMax})`;
 
-  const totalPixels = state.rows * state.cols;
   const dimText = `${state.rows} × ${state.cols}`;
   $('matrix-dim-badge').textContent = dimText;
   const nameTag = state.uploadedBitmap ? `Ảnh “${state.uploadedName}”` : 'Ảnh mẫu';
-  $('source-info').textContent = `${nameTag} → Ma trận A: ${dimText} = ${intFmt.format(totalPixels)} giá trị pixel.`;
-  $('meta-orig').textContent = `${dimText} · ${intFmt.format(totalPixels)} giá trị pixel`;
-  drawGrayMatrixToCanvas($('canvas-original'), state.orig, state.rows, state.cols);
+  const mode = state.channels === 3 ? 'RGB' : 'Thang xám';
+  $('source-info').textContent = `${nameTag} · ${dimText} · ${mode} · ${intFmt.format(matrix.length)} giá trị.`;
+  $('meta-orig').textContent = `${dimText} · ${intFmt.format(totalPixels)} pixel · ${mode}`;
+  drawMatrixToCanvas($('canvas-original'), state.orig);
 }
 
 function buildNoisyMatrix() {
@@ -281,7 +298,7 @@ function buildNoisyMatrix() {
     $('noise-callout').className = 'f2-callout';
     $('badge-noisy').textContent = 'Không nhiễu';
     $('meta-noisy').textContent = 'Bằng ảnh gốc (bỏ qua bước thêm nhiễu)';
-    drawGrayMatrixToCanvas($('canvas-noisy'), state.noisy, state.rows, state.cols);
+    drawMatrixToCanvas($('canvas-noisy'), state.noisy);
     return;
   }
 
@@ -308,12 +325,15 @@ function buildNoisyMatrix() {
     $('badge-noisy').textContent = `Gaussian σ = ${level}`;
   } else {
     const prob = level / 200; // 0..40%
-    for (let i = 0; i < n; i++) {
+    for (let pixel = 0; pixel < state.rows * state.cols; pixel++) {
       const r = rng();
-      const v = r < prob / 2 ? 0 : (r < prob ? 255 : state.orig[i]);
-      noisy[i] = v;
-      const d = v - state.orig[i];
-      sumSqErr += d * d;
+      for (let c = 0; c < state.channels; c++) {
+        const i = channelIndex(pixel, c);
+        const v = r < prob / 2 ? 0 : (r < prob ? 255 : state.orig[i]);
+        noisy[i] = v;
+        const d = v - state.orig[i];
+        sumSqErr += d * d;
+      }
     }
     const pctText = pctFmt.format(prob * 100);
     $('badge-noisy').textContent = `Muối tiêu ${pctText}%`;
@@ -325,7 +345,7 @@ function buildNoisyMatrix() {
   $('noise-callout').textContent = `Đã thêm nhiễu làm mốc đầu vào SVD (RMSE ban đầu = ${state.noisyRmse.toFixed(2)} · sai số ${pctFmt.format(relNoisy)}% so với ảnh gốc).`;
   $('noise-callout').className = 'f2-callout warning';
   $('meta-noisy').textContent = `RMSE so với gốc: ${state.noisyRmse.toFixed(2)} / 255 (${pctFmt.format(relNoisy)}%)`;
-  drawGrayMatrixToCanvas($('canvas-noisy'), state.noisy, state.rows, state.cols);
+  drawMatrixToCanvas($('canvas-noisy'), state.noisy);
 }
 
 function precomputeDiagnostics(result) {
@@ -428,7 +448,7 @@ function invalidateComparison() {
 function renderReconstruction() {
   const svd = state.svd;
   if (!svd) return;
-  const { rows, cols, kMax, uFlat, sArr, vhFlat, ms, numericalRank, prefixEnergy, totalEnergy, bestK } = svd;
+  const { rows, cols, kMax, uFlat, sArr, vhFlat, ms, denoiseMs, numericalRank, prefixEnergy, totalEnergy, bestK } = svd;
   const k = Math.max(1, Math.min(kMax, state.k));
   state.k = k;
 
@@ -457,7 +477,7 @@ function renderReconstruction() {
   }
   const reconMs = performance.now() - t0;
 
-  drawGrayMatrixToCanvas($('canvas-reconstructed'), recon, rows, cols);
+  drawMatrixToCanvas($('canvas-reconstructed'), recon);
   $('download-recon').disabled = false;
   $('download-compare').disabled = false;
   updateWipe();
@@ -474,8 +494,9 @@ function renderReconstruction() {
   $('badge-recon').textContent = `SVD Jacobi · k = ${k}`;
   $('meta-recon').textContent = `Giữ ${k} / ${kMax} thành phần · Năng lượng ${pctFmt.format(energyPct)}%`;
 
-  $('kpi-time').textContent = `${ms.toFixed(1)} ms`;
-  $('kpi-time-sub').innerHTML = `SVD Jacobi: <strong>${ms.toFixed(1)} ms</strong> · Dựng lại bậc ${k}: <strong>${reconMs.toFixed(2)} ms</strong>`;
+  const filterTime = denoiseMs ? `Lọc theo nhóm: <strong>${denoiseMs.toFixed(1)} ms</strong> · ` : '';
+  $('kpi-time').textContent = `${(ms + (denoiseMs || 0)).toFixed(1)} ms`;
+  $('kpi-time-sub').innerHTML = `${filterTime}SVD Jacobi: <strong>${ms.toFixed(1)} ms</strong> · Dựng lại bậc ${k}: <strong>${reconMs.toFixed(2)} ms</strong>`;
 
   $('kpi-error').textContent = `${pctFmt.format(relErrPct)}%`;
   const psnrText = Number.isFinite(psnr) ? `${psnr.toFixed(1)} dB` : '∞ dB';
@@ -718,7 +739,7 @@ function drawSpectrumChart(c, svd) {
   ctx.fill();
 }
 
-function requestSvd(rows, cols, noisy) {
+function requestSvd(rows, cols, noisy, gaussianSigma) {
   if (!state.engineReady) {
     return Promise.reject(new Error('Bộ tính SVD Jacobi chưa sẵn sàng.'));
   }
@@ -731,6 +752,8 @@ function requestSvd(rows, cols, noisy) {
       payload: {
         rows,
         cols,
+        channels: state.channels,
+        gaussianSigma,
         data: Array.from(noisy)
       }
     });
@@ -746,12 +769,15 @@ async function computeSvdForCurrentInput() {
   state.inFlight = true;
   state.pendingCompute = false;
   const token = ++state.computeToken;
+  const gaussianSigma = state.noiseType === 'gaussian' ? state.noiseLevel : 0;
   showError('');
   $('svd-busy').hidden = false;
-  setEngineState('busy', 'Đang chạy SVD Jacobi…');
+  const busyMessage = gaussianSigma ? 'Đang lọc Gaussian theo nhóm SVD…' : 'Đang chạy SVD Jacobi…';
+  $('svd-busy').textContent = busyMessage;
+  setEngineState('busy', busyMessage);
 
   try {
-    const result = await requestSvd(state.rows, state.cols, state.noisy);
+    const result = await requestSvd(state.rows, state.cols, state.noisy, gaussianSigma);
     if (token === state.computeToken && !state.pendingCompute) {
       state.svd = precomputeDiagnostics(result);
       renderReconstruction();
@@ -776,7 +802,7 @@ function refreshImageAndCompute({ rebuildImage = true, rebuildNoise = true } = {
   clearTimeout(noiseDebounce);
   invalidateComparison();
   state.computeToken++;
-  if (rebuildImage) extractGrayscaleFromSource();
+  if (rebuildImage) extractImageFromSource();
   if (rebuildNoise) buildNoisyMatrix();
   computeSvdForCurrentInput();
 }
@@ -786,7 +812,7 @@ function bootWorker() {
   state.engineFailed = false;
   setEngineState('loading', 'Đang tải Python & SVD Jacobi…');
 
-  worker = new Worker('../worker.js?v=svd-image', { type: 'module' });
+  worker = new Worker('../worker.js?v=svd-image-patches-1', { type: 'module' });
   worker.onmessage = ({ data }) => {
     if (data.type === 'status') {
       setEngineState('loading', data.text);
@@ -1039,7 +1065,7 @@ function bindEvents() {
 await foldsImage.decode().catch(() => {});
 setSliderFill($('noise-slider'));
 setSliderFill($('k-slider'));
-extractGrayscaleFromSource();
+extractImageFromSource();
 buildNoisyMatrix();
 bindEvents();
 bootWorker();
