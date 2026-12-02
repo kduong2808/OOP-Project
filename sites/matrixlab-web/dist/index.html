@@ -7,11 +7,12 @@
   <title>MatrixLab</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Allura&amp;family=Nunito+Sans:wght@400;600;700;800;900&amp;family=JetBrains+Mono:wght@400;500&amp;family=Patrick+Hand&amp;display=swap" rel="stylesheet">
-  <script src="theme.js"></script>
+  <script src="theme.js?v=switch-1"></script>
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@32,800&amp;display=swap&amp;text=MatrixLab" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=image-import">
-  <link rel="stylesheet" href="workbench-theme.css?v=focused-layout">
+  <link rel="stylesheet" href="workbench-theme.css?v=calculate-button-7">
   <link rel="icon" href="favicon.svg?v=matrix-m3" type="image/svg+xml">
+  <link rel="stylesheet" href="theme-switch.css?v=violet-2">
 </head>
 <body>
 <a class="skip" href="#workspace">Đến vùng tính toán</a>
@@ -36,7 +37,7 @@
     <button class="tool-item" data-group="eigen"><span class="tool-symbol peach" aria-hidden="true">λ</span><span>Trị riêng</span></button>
     <button class="tool-item" data-group="solve"><span class="tool-symbol mint" aria-hidden="true">x</span><span>Giải hệ phương trình</span></button>
     <button class="tool-item" data-group="basic"><span class="tool-symbol yellow" aria-hidden="true">±</span><span>Phép toán cơ bản</span></button>
-    <button class="tool-item" data-group="study"><span class="tool-symbol lavender" data-icon="book" aria-hidden="true"></span><span>Công cụ học tập</span></button>
+    <button class="tool-item" data-group="study"><span class="tool-symbol lavender" data-icon="book" aria-hidden="true"></span><span>Biến đổi &amp; phân tích</span></button>
     <a class="tool-item lab-link" href="lab/index.html"><span class="tool-symbol lavender" data-icon="experiment"></span><span>Thí nghiệm CG / SD</span></a>
   </nav>
   <button type="button" class="side-help" id="help-button">
@@ -48,12 +49,12 @@
 <div class="app-shell">
   <header class="topbar">
     <div class="breadcrumb"><button id="mobile-menu" class="icon-button" aria-label="Mở điều hướng" aria-expanded="false"><span data-icon="menu"></span></button><span>Không gian học tập</span><span class="breadcrumb-divider">/</span><strong id="page-name">Bàn tính</strong></div>
-    <div class="project-actions"><button class="button outline" id="open-project" aria-label="Mở dự án" title="Mở dự án" disabled><span data-icon="folder"></span><span class="project-label">Mở dự án</span></button><button type="button" class="button outline" id="download-result" aria-label="Tải kết quả" aria-haspopup="dialog" title="Tải kết quả" disabled><span data-icon="download"></span><span class="project-label">Tải kết quả</span></button><button type="button" id="theme-toggle" class="theme-switch" aria-label="Chế độ tối" aria-pressed="false" title="Chuyển sáng/tối"><span class="theme-track" aria-hidden="true"><span class="theme-moon" data-icon="moon"></span><span class="theme-sun" data-icon="sun"></span><span class="theme-thumb"></span></span></button><button type="button" id="account-button" class="button outline" aria-label="Tài khoản" aria-haspopup="dialog" title="Tài khoản"><img class="account-avatar" src="assets/account-fami.webp?v=larger-gray" width="144" height="133" alt=""></button></div>
+    <div class="project-actions"><button class="button outline" id="open-project" aria-label="Mở dự án" title="Mở dự án" disabled><span data-icon="folder"></span><span class="project-label">Mở dự án</span></button><button type="button" class="button outline" id="download-result" aria-label="Tải kết quả" aria-haspopup="dialog" title="Tải kết quả" disabled><span data-icon="download"></span><span class="project-label">Tải kết quả</span></button><button type="button" id="theme-toggle" class="theme-switch" role="switch" aria-label="Chế độ tối" aria-checked="false" title="Chuyển sáng/tối"></button><button type="button" id="account-button" class="button outline" aria-label="Tài khoản" aria-haspopup="dialog" title="Tài khoản"><img class="account-avatar" src="assets/account-fami.webp?v=larger-gray" width="144" height="133" alt=""></button></div>
   </header>
   <main id="workspace" tabindex="-1">
     <section class="hero" id="workspace-intro" aria-label="Trích dẫn">
       <div class="hero-copy">
-        <blockquote class="hero-quote">“Nếu được sống thêm một cuộc đời nữa, tôi lại làm Toán”.</blockquote>
+        <blockquote class="hero-quote">“Nếu được sống thêm một cuộc đời nữa,<br>tôi lại làm Toán”.</blockquote>
         <p class="hero-attribution">Siméon Denis Poisson</p>
       </div>
       <div class="hero-art">
@@ -62,7 +63,7 @@
       </div>
     </section>
     <section id="workspace-page" class="page-section">
-      <div class="section-heading"><h1 id="workspace-heading" tabindex="-1">Bàn tính</h1><div class="engine-status" id="engine-status" role="status"><span class="engine-dot"></span><span id="engine-text">Đang chuẩn bị bộ tính toán…</span></div></div>
+      <h1 id="workspace-heading" class="sr-only" tabindex="-1">Bàn tính</h1>
       <div class="workbench">
         <section class="card input-card" aria-labelledby="operation-label">
           <div class="operation-block">
@@ -76,6 +77,7 @@
                 <button type="button" class="button small outline" data-example="rotation">Phép quay 2D</button>
               </div>
             </details>
+            <div class="run-actions"><div class="engine-status" id="engine-status" role="status"><span class="engine-dot"></span><span id="engine-text">Đang chuẩn bị bộ tính toán…</span></div><button id="calculate" class="button primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-describedby="engine-status" disabled><svg class="calculate-play" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 11 7-11 7Z"/></svg><span class="calculate-spinner" aria-hidden="true"></span><span id="calculate-label">Đang tải bộ tính…</span><kbd aria-hidden="true">Ctrl ↵</kbd></button><button id="cancel" class="button outline" hidden>Hủy</button><button type="button" id="jump-to-results" class="button outline workbench-jump" hidden>Xem kết quả</button></div>
           </div>
           <div class="card-heading"><div class="heading-with-icon"><span class="letter-icon lavender" aria-hidden="true">A</span><h2 id="input-title">Ma trận A</h2></div><button id="import-matrix" class="button small outline" aria-label="Nhập tệp cho ma trận A"><span data-icon="upload"></span>Nhập tệp</button></div>
           <div id="a-editor"></div>
@@ -97,7 +99,6 @@
           </fieldset>
           <div class="compute-options"><div id="k-field" hidden><label for="k-value">Số thành phần k</label><input id="k-value" type="number" min="0" value="0"><span class="field-hint">0 = toàn bộ</span></div><label for="digits">Chữ số hiển thị<select id="digits"><option value="4">4</option><option value="7" selected>7</option><option value="10">10</option><option value="12">12</option></select></label></div>
           <p id="input-error" class="inline-error" role="alert" tabindex="-1" hidden></p>
-          <div class="run-actions"><button id="calculate" class="button primary" aria-keyshortcuts="Control+Enter Meta+Enter" disabled><span id="calculate-label">Đang chuẩn bị…</span><kbd aria-hidden="true">Ctrl</kbd></button><button id="cancel" class="button outline" hidden>Hủy</button><button type="button" id="jump-to-results" class="button outline workbench-jump" hidden>Xem kết quả</button></div>
         </section>
         <section class="card results-card" aria-labelledby="result-title">
           <div class="card-heading"><h2 id="result-title" tabindex="-1">Kết quả</h2><span id="result-badge" class="badge" role="status">Chưa tính</span></div>
@@ -110,8 +111,8 @@
         </section>
       </div>
     </section>
-    <section class="page-section" id="library-page" hidden><div class="section-heading"><h1 id="library-heading" tabindex="-1">Kho ma trận</h1><button id="new-matrix" class="button primary"><span data-icon="plus"></span>Ma trận mới</button></div><p class="page-description">Dùng lại ma trận đã lưu làm đầu vào A hoặc B.</p><div id="library-grid" class="library-grid"></div></section>
-    <section class="page-section" id="history-page" hidden><div class="section-heading"><h1 id="history-heading" tabindex="-1">Lịch sử</h1><div class="history-actions"><button id="save-project" class="button outline" title="Tải bản sao toàn bộ phiên dưới dạng JSON">Sao lưu phiên</button><button id="clear-history" class="button outline">Xóa lịch sử</button></div></div><p class="page-description">Mỗi lần tính lưu một bản riêng của đầu vào và kết quả.</p><div id="history-list"></div></section>
+    <section class="page-section" id="library-page" hidden><header class="section-heading collection-heading"><div><h1 id="library-heading" tabindex="-1">Kho ma trận</h1><p class="page-description">Dùng lại ma trận đã lưu làm đầu vào A hoặc B.</p></div><button id="new-matrix" class="button primary"><span data-icon="plus"></span>Ma trận mới</button></header><div id="library-grid" class="library-grid"></div></section>
+    <section class="page-section" id="history-page" hidden><header class="section-heading collection-heading"><div><h1 id="history-heading" tabindex="-1">Lịch sử</h1><p class="page-description">Mỗi lần tính lưu một bản riêng của đầu vào và kết quả.</p></div><div class="history-actions"><button id="save-project" class="button outline" title="Tải bản sao toàn bộ phiên dưới dạng JSON">Sao lưu phiên</button><button id="clear-history" class="button outline">Xóa lịch sử</button></div></header><div id="history-list"></div></section>
     <footer class="main-footer"><button id="about-button" class="text-button">Phạm vi tính toán</button></footer>
   </main>
 </div>
@@ -190,5 +191,5 @@
           <div class="matrix-utilities"><div><button id="paste-matrix" class="text-button"><span data-icon="clipboard"></span>Dán</button><button id="random-matrix" class="text-button"><span data-icon="shuffle"></span>Ngẫu nhiên</button><button id="clear-matrix" class="text-button"><span data-icon="erase"></span>Xóa</button></div><button id="store-matrix" class="text-button primary-text"><span data-icon="plus"></span>Lưu vào kho</button></div>
           <div class="export-input"><label for="export-format">Xuất đầu vào A</label><select id="export-format"><option value="csv">CSV</option><option value="xlsx">Excel</option><option value="txt">TXT</option><option value="mtx">MTX</option><option value="npz">NPZ</option></select><button id="export-input" class="text-button" aria-label="Tải ma trận A"><span data-icon="download"></span>Tải về</button></div>
 </template>
-<script src="lab/vendor/jszip.min.js"></script><script type="module" src="app.js?v=focused-layout"></script>
+<script src="lab/vendor/jszip.min.js"></script><script type="module" src="app.js?v=calculate-button-2"></script>
 </body></html>

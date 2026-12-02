@@ -24,12 +24,13 @@ const icons = {
   lock: 'M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3',
   bulb: 'M9 18h6 M9 21h6 M8 14a7 7 0 1 1 8 0l-1 4H9z',
   book: 'M12.2 5.6 12 20.4 M3.2 4.1q5.3-1.2 9 1.5 4.2-2.8 8.6-1.5l.1 14.3q-5.3-.7-8.9 2-3.6-2.3-8.8-1.7z',
+  image: 'M4 5h16v14H4z M8.5 10.5a1.5 1.5 0 1 0 0-.1 M5 16.5l4.2-4.2 3.3 3.1 2.8-2.6L19 16.5',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
   moon: 'M20.8 14a9 9 0 0 1-10.9-10.9A9 9 0 1 0 20.8 14Z',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
   close: 'm6 6 12 12 M6 18 18 6'
 };
-const pencilIcons = new Set(['grid', 'layers', 'clock', 'book', 'experiment', 'account', 'sun', 'moon']);
+const pencilIcons = new Set(['grid', 'layers', 'clock', 'book', 'experiment', 'image', 'account', 'sun', 'moon']);
 
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -687,7 +688,7 @@ function bootWorker() {
   engineFailed = false;
   $('calculate').disabled = true;
   $('open-project').disabled = true;
-  $('calculate-label').textContent = 'Đang chuẩn bị…';
+  $('calculate-label').textContent = 'Đang tải bộ tính…';
   worker = new Worker('worker.js?v=solver-steps', {
     type: 'module'
   });
@@ -962,7 +963,7 @@ for (const [group, ops] of Object.entries(groups)) {
     decomposition: 'Phân rã ma trận',
     eigen: 'Trị riêng',
     solve: 'Giải hệ',
-    study: 'Công cụ học tập',
+    study: 'Biến đổi & phân tích',
     basic: 'Phép toán cơ bản'
   } [group];
   for (const op of ops) optgroup.append(new Option(labels[op] || op, op));
