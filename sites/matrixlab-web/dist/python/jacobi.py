@@ -83,6 +83,103 @@ def jacobi_svd(values):
     return u, s*peak, v[:,order].conj().T
 
 
+def _householder_batch(a):
+    """Batched Householder QR of tall (B, m, n): return reflectors and R (B, n, n)."""
+    r = np.array(a, dtype=float, copy=True)
+    reflectors = []
+    for k in range(r.shape[2]):
+        x = r[:, k:, k]
+        norm = np.linalg.norm(x, axis=1)
+        alpha = -np.where(x[:, 0] < 0, -1.0, 1.0) * norm
+        v = x.copy()
+        v[:, 0] -= alpha
+        length = np.linalg.norm(v, axis=1)
+        v = np.divide(v, length[:, None], out=np.zeros_like(v), where=length[:, None] > 0)
+        r[:, k:, k:] -= 2 * v[:, :, None] * np.einsum('bi,bij->bj', v, r[:, k:, k:])[:, None, :]
+        reflectors.append(v)
+    return reflectors, np.triu(r[:, :r.shape[2], :])
+
+
+def _apply_householder_batch(reflectors, small, rows):
+    """Compute Q[:, :n] @ small from the stored reflectors."""
+    batch, n, width = small.shape
+    out = np.zeros((batch, rows, width))
+    out[:, :n, :] = small
+    for k in range(len(reflectors) - 1, -1, -1):
+        v = reflectors[k]
+        out[:, k:, :] -= 2 * v[:, :, None] * np.einsum('bi,bij->bj', v, out[:, k:, :])[:, None, :]
+    return out
+
+
+def jacobi_svd_batch(values, tolerance=None):
+    """Economy SVD of a stack of real matrices (B, m, n) by one-sided Jacobi.
+
+    Same rotations as jacobi_svd, applied to every matrix of the stack at
+    once. Left vectors of zero singular values are left as zero columns:
+    callers that rebuild U·diag(s)·Vᵀ do not need a completed basis.
+    """
+    a = np.asarray(values, dtype=float)
+    batch, rows, cols = a.shape
+    if cols > rows:
+        u, s, vh = jacobi_svd_batch(a.transpose(0, 2, 1), tolerance)
+        return vh.transpose(0, 2, 1), s, u.transpose(0, 2, 1)
+    if rows > 2 * cols:
+        # Reduce A = QR first; Jacobi then rotates short columns of R.
+        reflectors, r = _householder_batch(a)
+        u, s, vh = jacobi_svd_batch(r, tolerance)
+        return _apply_householder_batch(reflectors, u, rows), s, vh
+    peak = np.max(np.abs(a), axis=(1, 2))
+    scale = np.where(peak > 0, peak, 1.0)
+    # Columns are stored as rows (B, n, m) so each pair update reads contiguous memory.
+    work = (a / scale[:, None, None]).transpose(0, 2, 1).copy()
+    v = np.broadcast_to(np.eye(cols), (batch, cols, cols)).copy()
+    eps = np.finfo(float).eps if tolerance is None else tolerance / 8
+    ring = list(range(cols + cols % 2))
+    rounds = []
+    for _ in range(len(ring) - 1):
+        pairs = [(p, q) for p, q in zip(ring[:len(ring)//2], reversed(ring[len(ring)//2:])) if max(p, q) < cols]
+        if pairs:
+            rounds.append(np.asarray(pairs).T)
+        ring = [ring[0], ring[-1], *ring[1:-1]]
+    for _ in range(80):
+        changed = False
+        for p, q in rounds:
+            x, y = work[:, p], work[:, q]
+            xx = np.einsum('bji,bji->bj', x, x)
+            yy = np.einsum('bji,bji->bj', y, y)
+            cross = np.einsum('bji,bji->bj', x, y)
+            magnitude = np.abs(cross)
+            active = ((np.minimum(xx, yy) > np.finfo(float).tiny)
+                      & (magnitude > 8*eps*np.sqrt(xx)*np.sqrt(yy)))
+            if not active.any():
+                continue
+            difference = (yy - xx) / 2
+            safe = np.where(active, magnitude, 1.0)
+            tangent = np.copysign(safe/(np.abs(difference)+np.hypot(difference, safe)), difference)
+            tangent = np.where(active, tangent, 0.0)
+            phase = np.where(cross < 0, -1.0, 1.0)[:, :, None]
+            cosine = (1/np.hypot(1, tangent))[:, :, None]
+            sine = cosine*tangent[:, :, None]
+            for block in (work, v):
+                left, right = block[:, p], block[:, q]*phase
+                block[:, p] = cosine*left - sine*right
+                block[:, q] = sine*left + cosine*right
+            changed = True
+        if not changed:
+            break
+    else:
+        raise ValueError('SVD Jacobi chưa hội tụ sau 80 lượt quét.')
+    work = work.transpose(0, 2, 1)
+    v = v.transpose(0, 2, 1)
+    lengths = np.linalg.norm(work, axis=1)
+    order = np.argsort(-lengths, axis=1, kind='stable')
+    s = np.take_along_axis(lengths, order, axis=1)
+    u = np.take_along_axis(work, order[:, None, :], axis=2)
+    v = np.take_along_axis(v, order[:, None, :], axis=2)
+    u = np.divide(u, s[:, None, :], out=np.zeros_like(u), where=s[:, None, :] > 0)
+    return u, s*scale[:, None], v.transpose(0, 2, 1)
+
+
 def _denoise_patch_groups(image, sigma):
     """Group overlapping patches, truncate their SVDs, then combine estimates."""
     height, width, channels = image.shape
@@ -106,9 +203,9 @@ def _denoise_patch_groups(image, sigma):
     references = [(r, c) for r in reference_positions(patch_rows)
                   for c in reference_positions(patch_cols)]
     search_offsets = np.arange(-16, 17, 2)
-    for start in range(0, len(references), 32):
+    for start in range(0, len(references), 128):
         groups = []
-        for row, col in references[start:start + 32]:
+        for row, col in references[start:start + 128]:
             # Search up to 16 pixels away on a two-pixel grid, including the reference.
             rr = row + search_offsets
             cc = col + search_offsets
@@ -128,7 +225,7 @@ def _denoise_patch_groups(image, sigma):
         for count in sorted({len(group) for group, _ in groups}):
             same_size = [(group, origin) for group, origin in groups if len(group) == count]
             matrices, origins = map(np.stack, zip(*same_size))
-            u, singular, vh = np.linalg.svd(matrices, full_matrices=False)
+            u, singular, vh = jacobi_svd_batch(matrices, tolerance=1e-6)
             # Eq. (22) expressed as total noise energy over the samples in a group.
             tail_energy = np.cumsum(singular[:, ::-1] ** 2, axis=1)[:, ::-1]
             rank = np.maximum(1, np.count_nonzero(tail_energy > features * count * sigma**2, axis=1))
