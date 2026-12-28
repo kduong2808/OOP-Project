@@ -9,6 +9,7 @@ from itertools import islice
 import numpy as np
 
 from computations import DENSE_BACKENDS, calculate
+from errors import InvalidFileError, OutOfRangeError, error_record
 from jacobi import denoise_image_patches, jacobi_svd, numerical_rank
 from matrix_files import Matrix, read_matrix_file, write_matrix_file
 from project_store import import_desktop_project, matrix_record, validate_project
@@ -78,7 +79,7 @@ def dispatch(request):
                 for label, values in frames:
                     capture(label, values)
             except FloatingPointError as exc:
-                raise ValueError("Phép tính vượt miền số; hãy chuẩn hóa dữ liệu đầu vào.") from exc
+                raise OutOfRangeError("Phép tính vượt miền số; hãy chuẩn hóa dữ liệu đầu vào.") from exc
             backend = "MatrixLab"
         elif op in ROW_OPERATIONS:
             try:
@@ -87,7 +88,7 @@ def dispatch(request):
                     for label, values in frames:
                         capture(label, values)
             except FloatingPointError as exc:
-                raise ValueError("Phép tính vượt miền số; hãy chuẩn hóa dữ liệu đầu vào.") from exc
+                raise OutOfRangeError("Phép tính vượt miền số; hãy chuẩn hóa dữ liệu đầu vào.") from exc
             metrics = {}
             backend = "Gauss–Jordan (MatrixLab)"
         elif a.sparse or (b and b.sparse):
@@ -174,9 +175,12 @@ def dispatch(request):
     if action == "parse":
         return json.dumps(describe(matrix_record(payload)), ensure_ascii=False, allow_nan=False)
     if action == "project":
-        if isinstance(payload, dict) and "schema_version" not in payload and "version" in payload:
-            payload = import_desktop_project(payload, OPERATIONS)
-        validate_project(payload, OPERATIONS)
+        try:
+            if isinstance(payload, dict) and "schema_version" not in payload and "version" in payload:
+                payload = import_desktop_project(payload, OPERATIONS)
+            validate_project(payload, OPERATIONS)
+        except ValueError as exc:
+            raise InvalidFileError(str(exc)) from exc
         return json.dumps(payload, ensure_ascii=False, allow_nan=False)
     if action in ("import", "export"):
         with tempfile.TemporaryDirectory() as directory:
@@ -194,3 +198,11 @@ def dispatch(request):
                 result = {"data": base64.b64encode(path.read_bytes()).decode("ascii")}
         return json.dumps(result, ensure_ascii=False, allow_nan=False)
     raise ValueError("Yêu cầu chưa được hỗ trợ.")
+
+
+def respond(request):
+    """Boundary used by the worker: success or the shared error record, never an exception."""
+    try:
+        return '{"ok": true, "result": ' + dispatch(request) + '}'
+    except Exception as exc:
+        return json.dumps({"ok": False, "error": error_record(exc)}, ensure_ascii=False, default=str)

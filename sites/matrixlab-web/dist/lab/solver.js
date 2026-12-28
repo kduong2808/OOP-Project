@@ -1,8 +1,17 @@
 'use strict';
 const dot = (x,y) => x.reduce((sum,value,i)=>sum+value*y[i],0);
 const norm = x => Math.sqrt(dot(x,x));
-class NumericalError extends Error {}
+class NumericalError extends Error {
+  constructor(message, code='INVALID_INPUT', data={}) {
+    super(message);
+    this.code=code;
+    this.data=data;
+  }
+}
 class InvalidSystemError extends NumericalError {}
+class InvalidConfigError extends NumericalError {
+  constructor(message) {super(message,'INVALID_FILE');}
+}
 class IterationError extends NumericalError {}
 
 class SymmetricTridiagonal {
@@ -10,7 +19,7 @@ class SymmetricTridiagonal {
     this.n=n;
     this.diagonal=diagonal;
     this.off=off;
-    if (!Number.isInteger(n) || n<1 || n>4096 || !Number.isFinite(this.diagonal) || !Number.isFinite(this.off) || !(this.diagonal>0 && this.diagonal>=2*Math.abs(this.off))) throw new InvalidSystemError('Hệ cần đối xứng xác định dương.');
+    if (!Number.isInteger(n) || n<1 || n>4096 || !Number.isFinite(this.diagonal) || !Number.isFinite(this.off) || !(this.diagonal>0 && this.diagonal>=2*Math.abs(this.off))) throw new InvalidSystemError('Hệ cần đối xứng xác định dương.','NOT_POSITIVE_DEFINITE',{n,diagonal,off});
     Object.freeze(this);
   }
   apply(x) {
@@ -47,7 +56,7 @@ class TridiagonalSystem {
       }
     });
     this.b=this.apply(this.exact);
-    if(!this.b.every(Number.isFinite)) throw new InvalidSystemError('Vế phải vượt miền số hữu hạn.');
+    if(!this.b.every(Number.isFinite)) throw new InvalidSystemError('Vế phải vượt miền số hữu hạn.','OUT_OF_RANGE');
   }
   get n(){return this.operator.n;}
   get diagonal(){return this.operator.diagonal;}
@@ -78,7 +87,7 @@ class Iteration {
     this.r=system.b.slice();
     this.p=this.r.slice();
     this.scale=norm(this.r)||1;
-    if(!Number.isFinite(this.scale)) throw new InvalidSystemError('Chuẩn vế phải vượt miền số.');
+    if(!Number.isFinite(this.scale)) throw new InvalidSystemError('Chuẩn vế phải vượt miền số.','OUT_OF_RANGE');
     this.history=[norm(this.r)/this.scale];
     this.ms=0;
   }
@@ -89,7 +98,7 @@ class Iteration {
     const ap=this.system.apply(this.p);
     const rr=dot(this.r,this.r);
     const curvature=dot(this.p,ap);
-    if(!Number.isFinite(curvature) || !(curvature>0)) throw new IterationError('Độ cong phải hữu hạn và dương.');
+    if(!Number.isFinite(curvature) || !(curvature>0)) throw new IterationError('Độ cong phải hữu hạn và dương.','NOT_POSITIVE_DEFINITE',{step:this.history.length});
     const alpha=rr/curvature;
     const x=this.x.map((v,i)=>v+alpha*this.p[i]);
     const next=this.r.map((v,i)=>v-alpha*ap[i]);
@@ -97,7 +106,7 @@ class Iteration {
     const ax=this.system.apply(x);
     const residual=norm(ax.map((v,i)=>v-this.system.b[i]))/this.scale;
     if(!Number.isFinite(residual) || !direction.every(Number.isFinite) || !x.every(Number.isFinite))
-      throw new IterationError('Bước lặp vượt miền số hữu hạn.');
+      throw new IterationError('Bước lặp vượt miền số hữu hạn.','OUT_OF_RANGE',{step:this.history.length});
     this.x=x;
     this.p=direction;
     this.r=next;
@@ -113,22 +122,21 @@ function convergenceSummary(cg, sd, tolerance) {
     return name + ' ' + outcome + ' ' + steps + ' vòng';
   }).join(' · ') + '.';
 }
-function* benchmarkSteps(config){
-  for(const n of config.sizes){
-    const system=new TridiagonalSystem(config.presets[5],config.seed,n);
-    for(const [name,method] of [['SD',new SteepestDescent()],['CG',new ConjugateGradient()]]){
-      const run=new Iteration(system,method,config);
-      while(!run.done) {
-        run.step();
-        yield null;
-      }
-      yield [n,name,run.history.length-1,run.history.at(-1),run.solutionError(),run.ms];
-    }
-  }
+// Same six fields as errors.py and matrixlab/core.py.
+const ERROR_CODES=Object.freeze({
+  INVALID_INPUT:['input',true],
+  INVALID_FILE:['input',true],
+  SINGULAR_SYSTEM:['numeric',true],
+  NOT_POSITIVE_DEFINITE:['numeric',true],
+  NOT_CONVERGED:['numeric',true],
+  OUT_OF_RANGE:['numeric',true],
+  BUDGET_EXCEEDED:['resource',true],
+  INTERNAL:['internal',false]
+});
+function errorRecord(error, source='lab') {
+  const code=error instanceof NumericalError ? error.code : error instanceof RangeError ? 'INVALID_INPUT' : 'INTERNAL';
+  const [kind,recoverable]=ERROR_CODES[code];
+  return {code,kind,source,recoverable,message:error.message,data:error.data??{}};
 }
-function benchmark(config){
-  const rows=[];
-  for(const row of benchmarkSteps(config)) if(row) rows.push(row);
-  return rows;
-}
-if(typeof module!=='undefined')module.exports={TridiagonalSystem,SteepestDescent,ConjugateGradient,Iteration,benchmark};
+if(typeof module!=='undefined')module.exports={NumericalError,InvalidSystemError,InvalidConfigError,IterationError,ERROR_CODES,errorRecord,
+  SymmetricTridiagonal,TridiagonalSystem,SteepestDescent,ConjugateGradient,Iteration,convergenceSummary};

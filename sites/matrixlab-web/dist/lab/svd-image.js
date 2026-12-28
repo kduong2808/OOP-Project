@@ -812,7 +812,7 @@ function bootWorker() {
   state.engineFailed = false;
   setEngineState('loading', 'Đang tải Python & SVD Jacobi…');
 
-  worker = new Worker('../worker.js?v=svd-image-patches-1', { type: 'module' });
+  worker = new Worker('../worker.js?v=solver-contract', { type: 'module' });
   worker.onmessage = ({ data }) => {
     if (data.type === 'status') {
       setEngineState('loading', data.text);

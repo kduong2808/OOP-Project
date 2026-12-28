@@ -689,7 +689,7 @@ function bootWorker() {
   $('calculate').disabled = true;
   $('open-project').disabled = true;
   $('calculate-label').textContent = 'Đang tải bộ tính…';
-  worker = new Worker('worker.js?v=solver-steps', {
+  worker = new Worker('worker.js?v=solver-contract', {
     type: 'module'
   });
   worker.onmessage = async ({
@@ -735,7 +735,7 @@ function bootWorker() {
       const item = pending.get(data.id);
       if (item) {
         pending.delete(data.id);
-        data.type === 'result' ? item.resolve(data.result) : item.reject(new Error(data.error));
+        data.type === 'result' ? item.resolve(data.result) : item.reject(Object.assign(new Error(data.error), {record: data.record}));
       }
     }
   };

@@ -2,12 +2,14 @@
 import numpy as np
 from scipy import sparse
 
+from errors import BudgetExceededError, SingularSystemError
+
 MAX_OUTPUT = 400_000
 
 
 def _check_budget(amount, message):
     if amount > MAX_OUTPUT:
-        raise ValueError(message + " Giới hạn 400.000 giá trị.")
+        raise BudgetExceededError(message + " Giới hạn 400.000 giá trị.", limit=MAX_OUTPUT)
 
 
 def row_maps(a):
@@ -56,7 +58,7 @@ def sparse_lu(a):
                 continue
             updates += len(trailing) + 1
             if updates > 1_000_000:
-                raise ValueError("LU thưa tạo quá nhiều bước khử cho trình duyệt.")
+                raise BudgetExceededError("LU thưa tạo quá nhiều bước khử cho trình duyệt.", limit=1_000_000)
             values = rows[row]
             multiplier = values.pop(col) / diagonal
             size -= 1
@@ -95,7 +97,7 @@ def solve_sparse_lu(values, rhs):
     diagonal = upper.diagonal()
     tolerance = np.finfo(float).eps * len(diagonal) * np.max(np.abs(values.data), initial=0)
     if np.any(np.abs(diagonal) <= tolerance):
-        raise ValueError('Hệ suy biến hoặc gần suy biến.')
+        raise SingularSystemError('Hệ suy biến hoặc gần suy biến.')
     solution = np.asarray(rhs[permutation], dtype=dtype).copy()
     for row in range(len(diagonal)):
         start, end = lower.indptr[row:row+2]

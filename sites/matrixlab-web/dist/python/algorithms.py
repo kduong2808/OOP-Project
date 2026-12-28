@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from errors import NotPositiveDefiniteError, SingularSystemError
+
 
 def lu(a, *, trace=True, capture=None):
     a = np.asarray(a, dtype=complex if np.iscomplexobj(a) else float)
@@ -96,7 +98,7 @@ def cholesky_lower(a, *, capture=None):
     for row in range(a.shape[0]):
         diagonal = a[row, row] - np.vdot(lower[row, :row], lower[row, :row])
         if abs(np.imag(diagonal)) > 1e-12*scale or np.real(diagonal) <= 0:
-            raise ValueError('Cholesky yêu cầu ma trận xác định dương.')
+            raise NotPositiveDefiniteError('Cholesky yêu cầu ma trận xác định dương.', column=row + 1)
         lower[row, row] = np.sqrt(np.real(diagonal))
         for col in range(row + 1, a.shape[0]):
             lower[col, row] = (a[col, row] - lower[col, :row] @ lower[row, :row].conj()) / lower[row, row]
@@ -154,7 +156,7 @@ class PivotedLU:
         if size != cols or rhs.ndim not in (1, 2) or rhs.shape[0] != size:
             raise ValueError('Giải hệ yêu cầu A vuông và B cùng số hàng.')
         if np.any(np.abs(np.diag(self.upper)) <= self._tolerance):
-            raise ValueError('Hệ suy biến hoặc gần suy biến.')
+            raise SingularSystemError('Hệ suy biến hoặc gần suy biến.')
         rhs = self.permutation.apply(rhs)
         if capture is not None:
             capture("Hoán vị các hàng của B để được PB", rhs)

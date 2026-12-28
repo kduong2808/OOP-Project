@@ -23,7 +23,7 @@ npx vercel login
 npx vercel --prod
 ```
 
-Chạy từ thư mục `matrixlab-web`, chọn tài khoản/phạm vi Hobby. Đăng nhập chỉ làm khi CLI chưa có phiên hợp lệ. `.openai/hosting.json` giữ định danh Site nháp đã tạo trước khi người dùng đổi nền tảng; không dùng nó để triển khai Vercel và không tạo thêm Site.
+Chạy từ thư mục `matrixlab-web`, chọn tài khoản/phạm vi Hobby. Đăng nhập chỉ làm khi CLI chưa có phiên hợp lệ.
 
 ### Bật tài khoản Google
 
@@ -61,7 +61,7 @@ COO được chuyển sang CSR hoặc CSC trong Web Worker. LU thưa và giải 
 
 Đầu vào thưa có giới hạn 50.000 hàng/cột và 400.000 phần tử khác 0. Kích thước bộ cơ sở lặp, kết quả, bước khử và fill-in có giới hạn riêng. Giải hệ có thể cần lưu vế phải và nghiệm dạng đặc đã giới hạn kích thước. Thống kê thưa ghi hạng cấu trúc, là cận trên của hạng số. Chế độ `k = 0`, một số trường hợp `k` sát toàn phổ và phép nghịch đảo đầy đủ dùng backend đặc khi vừa giới hạn 900 hàng/cột và 400.000 ô. Báo cáo của từng phiên ghi backend thực tế. Thời gian đo không gồm tải thư viện, đọc tệp hay truyền dữ liệu từ worker.
 
-**Thí nghiệm CG / SD** có sáu bộ dữ liệu, seed, điều khiển từng bước, hai đồ thị và bảng benchmark bốn cỡ N. Dùng **Xuất phiên A và B**, sau đó chọn **Mở dự án** trong Bàn tính để giải lại cùng hệ bằng LU. Trang thí nghiệm có thể xuất một gói chứa cấu hình, nghiệm, phần dư, đồ thị và bảng benchmark nếu đã đo.
+**Thí nghiệm CG / SD** có sáu bộ dữ liệu, seed, điều khiển từng bước, hai đồ thị và bảng benchmark bốn cỡ N. Nút **Nạp cấu hình** đọc lại tệp JSON đã xuất; tệp sai bị từ chối và thí nghiệm đang mở giữ nguyên. Dùng **Xuất phiên A và B**, sau đó chọn **Mở dự án** trong Bàn tính để giải lại cùng hệ bằng LU. Trang thí nghiệm có thể xuất một gói chứa cấu hình, nghiệm, phần dư, đồ thị và bảng benchmark nếu đã đo.
 
 Tự lưu dùng localStorage, phụ thuộc trình duyệt và dung lượng. Người dùng đăng nhập có thể chủ động lưu một bản lên tài khoản, hoặc tải JSON để giữ bản sao. Số phức dùng `1+2j` hoặc `1+2i`; ô trống trong bảng được hiểu là 0. Nhập ma trận tối đa 10 MB, dự án tối đa 30 MB (dung lượng tệp trước giải nén).
 
@@ -69,7 +69,6 @@ Tự lưu dùng localStorage, phụ thuộc trình duyệt và dung lượng. Ng
 
 ```text
 matrixlab-web/
-  .openai/hosting.json       # Định danh Site hiện hữu; không tạo lại
   dist/
     index.html              # Ngữ nghĩa và bố cục
     styles.css              # Tokens, thành phần, breakpoint, focus
@@ -82,9 +81,20 @@ matrixlab-web/
       computations.py       # Kiểm tra điều kiện, thuật toán, chỉ số sai số
       sparse_engine.py      # Thuật toán CSR/CSC, giới hạn và kiểm chứng
       project_store.py      # Kiểm tra toàn bộ dự án trước khi thay phiên
-      bridge.py             # Giao tiếp JSON, import/export, dữ liệu trực quan
+      bridge.py             # Giao tiếp JSON, import/export, dữ liệu trực quan, bản ghi lỗi
+      errors.py             # Bảng mã lỗi chung và các lớp ngoại lệ
+      solver_contract.py    # Hợp đồng LinearSolver, LinearProblem, SolverComparison
+      direct_solvers.py     # LUSolver, QRSolver
+      iterative_solvers.py  # ConjugateGradientSolver, SteepestDescentSolver
+      extra_tools.py        # Công cụ học tập; nơi lắp ráp bốn bộ giải để so sánh
+    lab/
+      experiment.js         # ExperimentConfig, Experiment (Factory Method)
+      heat-experiment.js    # HeatExperiment cho bản đồ nhiệt
   test_web.py               # Kiểm thử đúng bridge phát hành
-  REVIEW.md                 # Kết quả rà soát và trạng thái kiểm chứng
+  test_units.py             # Từng lớp của Bàn tính, ca U
+  test_cases.py             # Ca chuẩn K, ca lỗi L trên web và desktop
+  test_contract.py          # Hợp đồng bộ giải, hợp đồng lỗi, phép thử thưa
+  test_lab.mjs              # Phòng thí nghiệm CG/SD
 ```
 
 Tên Python dùng snake_case, lớp PascalCase; JavaScript dùng camelCase; ID/CSS dùng kebab-case; nhãn tiếng Việt độc lập tên mã. Màu dùng CSS semantic tokens. Python không phụ thuộc DOM; trình duyệt không tự viết lại các thuật toán NumPy. Khi sửa lõi, cập nhật và kiểm tra bản trong `dist/python`, tránh để hai bản desktop/web khác logic ngoài ý muốn.
@@ -93,9 +103,16 @@ Tên Python dùng snake_case, lớp PascalCase; JavaScript dùng camelCase; ID/C
 
 ```powershell
 python -B test_web.py
+python -B test_units.py
+python -B test_cases.py
+python -B test_contract.py
+node --test test_lab.mjs
+node test_editor.mjs
 ```
 
-Kiểm thử này chạy ở Python cục bộ có NumPy và SciPy. Bộ kiểm tra bao phủ 15 phép tính, kết quả thưa trên ma trận vượt giới hạn đặc, lưu nháp B và mở dự án cũ, xuất thành phần, ba định dạng tệp, đầu vào lỗi và dự án hỏng. Kết quả kiểm tra trong trình duyệt được ghi ở `REVIEW.md`.
+Thêm phương pháp giải mới: viết lớp con của `LinearSolver`, rồi thêm đối tượng vào `COMPARISON` trong `extra_tools.py`.
+
+Kiểm thử này chạy ở Python cục bộ có NumPy và SciPy. Bộ kiểm tra bao phủ 15 phép tính, kết quả thưa trên ma trận vượt giới hạn đặc, lưu nháp B và mở dự án cũ, xuất thành phần, ba định dạng tệp, đầu vào lỗi và dự án hỏng.
 
 Nguồn tham khảo:
 - [Google Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/)

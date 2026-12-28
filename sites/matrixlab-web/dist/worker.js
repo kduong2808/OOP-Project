@@ -19,7 +19,8 @@ const ready = (async () => {
   });
   await runtime.loadPackage('numpy');
   runtime.FS.mkdirTree('/matrixlab');
-  const modules = ['matrix_files.py', 'algorithms.py', 'jacobi.py', 'computations.py', 'project_store.py', 'bridge.py', 'sparse_engine.py', 'sparse_algorithms.py', 'row_reduction.py', 'extra_tools.py'];
+  const modules = ['matrix_files.py', 'algorithms.py', 'jacobi.py', 'computations.py', 'project_store.py', 'bridge.py', 'sparse_engine.py', 'sparse_algorithms.py', 'row_reduction.py', 'extra_tools.py',
+    'errors.py', 'solver_contract.py', 'direct_solvers.py', 'iterative_solvers.py'];
   await Promise.all(modules.map(async file => {
     const url = new URL(`python/${file}`, self.location);
     url.search = self.location.search;
@@ -28,7 +29,7 @@ const ready = (async () => {
     runtime.FS.writeFile(`/matrixlab/${file}`, await response.text());
   }));
   runtime.runPython(
-    "import sys; sys.path.insert(0, '/matrixlab'); from bridge import dispatch");
+    "import sys; sys.path.insert(0, '/matrixlab'); from bridge import respond");
   postMessage({
     type: 'ready',
     version: runtime.runPython("__import__('numpy').__version__")
@@ -62,15 +63,12 @@ self.onmessage = async ({
       action,
       payload
     }));
-    const result = runtime.runPython('dispatch(request_json)');
-    postMessage({
-      type: 'result',
-      id,
-      result: JSON.parse(result)
-    });
+    const reply = JSON.parse(runtime.runPython('respond(request_json)'));
+    if (reply.ok) postMessage({type: 'result', id, result: reply.result});
+    else postMessage({type: 'error', id, error: reply.error.message, record: reply.error});
   } catch (error) {
-    const message = String(error.message || error).split('\n').filter(Boolean).at(-1).replace(
-      /^(ValueError|TypeError|OSError):\s*/, '');
+    // Loading and runtime failures only; Python errors arrive as records above.
+    const message = String(error.message || error).split('\n').filter(Boolean).at(-1);
     postMessage({
       type: 'error',
       id,

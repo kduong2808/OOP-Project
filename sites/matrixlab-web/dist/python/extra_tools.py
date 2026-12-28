@@ -3,11 +3,14 @@ import time
 
 import numpy as np
 
-from algorithms import cholesky_lower, qr_householder, solve_lu
+from algorithms import cholesky_lower
 from computations import stable_norm
+from direct_solvers import LUSolver, QRSolver
+from iterative_solvers import ConjugateGradientSolver, SteepestDescentSolver
 from jacobi import jacobi_svd, numerical_rank
 from matrix_files import number
 from row_reduction import RREF, reduce_rows
+from solver_contract import LinearProblem, SolverComparison
 
 ROW_EDIT = "Biến đổi sơ cấp"
 PROPERTIES = "Tính chất ma trận"
@@ -15,8 +18,6 @@ SPACES = "Không gian vector"
 COMPARE = "So sánh LU / QR / CG / SD"
 TRANSFORM = "Biến đổi 2D"
 TOOLS = (ROW_EDIT, PROPERTIES, SPACES, COMPARE, TRANSFORM)
-ITERATION_LIMIT = 1000
-ITERATION_TOLERANCE = 1e-10
 
 
 def norm_ratio(values, scale):
@@ -116,92 +117,12 @@ def vector_spaces(matrix, a):
     return parts, metrics, details, []
 
 
-def solve_qr(a, b):
-    q, upper = qr_householder(a)
-    projected = q.conj().T @ b
-    tolerance = np.finfo(float).eps * max(a.shape) * np.max(abs(a))
-    if np.any(abs(np.diag(upper)) <= tolerance):
-        raise ValueError("Hệ suy biến hoặc gần suy biến.")
-    x = np.zeros_like(projected)
-    for row in range(len(a) - 1, -1, -1):
-        x[row] = (projected[row] - upper[row, row + 1:] @ x[row + 1:]) / upper[row, row]
-    return x
+# The only place that names concrete solvers from both subsystems.
+COMPARISON = SolverComparison((LUSolver(), QRSolver(), ConjugateGradientSolver(), SteepestDescentSolver()))
 
 
-def iterate(a, b, conjugate):
-    solution = np.zeros_like(b, dtype=np.result_type(a, b))
-    most_steps = 0
-    converged = True
-    for column, rhs in enumerate(b.T):
-        scale = stable_norm(rhs)
-        if not scale:
-            continue
-        rhs = rhs.astype(solution.dtype) / scale
-        x = solution[:, column]
-        residual = rhs.copy()
-        direction = residual.copy()
-        squared = float(np.vdot(residual, residual).real)
-        for step in range(1, ITERATION_LIMIT + 1):
-            applied = a @ direction
-            curvature = float(np.vdot(direction, applied).real)
-            if curvature <= 0 or squared <= 0:
-                raise ValueError("Bước lặp mất độ cong dương hoặc độ chính xác.")
-            alpha = squared / curvature
-            x += alpha * direction
-            if stable_norm(rhs - a @ x) <= ITERATION_TOLERANCE:
-                break
-            if conjugate:
-                residual -= alpha * applied
-                updated = float(np.vdot(residual, residual).real)
-                direction = residual + (updated / squared) * direction
-                squared = updated
-            else:
-                residual = rhs - a @ x
-                squared = float(np.vdot(residual, residual).real)
-                direction = residual.copy()
-        else:
-            converged = False
-        most_steps = max(most_steps, step)
-        x *= scale
-    return solution, most_steps, converged
-
-
-def compare(a, b):
-    if a.shape[0] != a.shape[1] or b is None or b.shape[0] != a.shape[0]:
-        raise ValueError("So sánh cần A vuông và B có cùng số hàng với A.")
-    positive = False
-    if is_hermitian(a, 1e-12 * np.max(abs(a))):
-        try:
-            cholesky_lower(a)
-            positive = True
-        except ValueError:
-            pass
-    scale = stable_norm(b)
-    methods = (
-        ("LU", lambda: (solve_lu(a, b), None, True)),
-        ("QR", lambda: (solve_qr(a, b), None, True)),
-        ("CG", lambda: iterate(a, b, True)),
-        ("SD", lambda: iterate(a, b, False)),
-    )
-    parts, metrics = {}, {}
-    details = ["Cùng A, B và độ chính xác. Phần dư là ‖AX − B‖F / ‖B‖F (chuẩn tuyệt đối nếu B = 0).",
-               "CG/SD bắt đầu từ X = 0. Số vòng lấy giá trị lớn nhất trong các cột B."]
-    for name, solve in methods:
-        if name in ("CG", "SD") and not positive:
-            details.append(f"{name}: cần A Hermitian xác định dương.")
-            continue
-        try:
-            start = time.perf_counter()
-            x, steps, converged = solve()
-            elapsed = (time.perf_counter() - start) * 1000
-            residual = norm_ratio(a @ x - b, scale)
-            parts[f"Nghiệm X · {name}"] = x
-            metrics[f"{name} · phần dư"] = residual
-            step_info = "giải trực tiếp" if steps is None else f"{steps} vòng, {'hội tụ' if converged else 'chưa hội tụ; nghiệm gần đúng'}"
-            details.append(f"{name}: {elapsed:.3f} ms · phần dư {residual:.3e} · {step_info}.")
-        except (ValueError, FloatingPointError) as error:
-            details.append(f"{name}: {error}")
-    return parts, metrics, "\n".join(details), []
+def compare(a, b, comparison=COMPARISON):
+    return *comparison.run(LinearProblem(a, b)), []
 
 
 def calculate_tool(op, matrix, other, options):

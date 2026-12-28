@@ -56,10 +56,15 @@ class MatrixFileService:
 
     @classmethod
     def load_session(cls, path):
-        data = json.loads(Path(path).read_text(encoding='utf-8'))
-        if data.get('version') != 1:
-            raise MatrixError('Phiên bản tệp phiên chưa được hỗ trợ.')
-        matrices = {k: cls.decode(v) for k, v in data['matrices'].items()}
-        if set(matrices) != {'A', 'B'}:
-            raise MatrixError('Tệp phiên phải chứa A và B.')
-        return matrices, data['operation']
+        try:
+            data = json.loads(Path(path).read_text(encoding='utf-8'))
+            if data.get('version') != 1:
+                raise MatrixError('Phiên bản tệp phiên chưa được hỗ trợ.')
+            matrices = {k: cls.decode(v) for k, v in data['matrices'].items()}
+            if set(matrices) != {'A', 'B'}:
+                raise MatrixError('Tệp phiên phải chứa A và B.')
+            return matrices, data['operation']
+        except MatrixError as exc:
+            raise MatrixError(str(exc), 'INVALID_FILE') from exc
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise MatrixError('Tệp phiên thiếu trường hoặc sai kiểu dữ liệu.', 'INVALID_FILE') from exc
