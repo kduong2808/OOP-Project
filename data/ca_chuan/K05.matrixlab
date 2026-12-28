@@ -1,0 +1,1 @@
+{"version": 1, "operation": "Bình phương tối thiểu", "matrices": {"A": {"sparse": false, "real": [[1.0, 1.0], [1.0, 1.0]], "imag": [[0.0, 0.0], [0.0, 0.0]]}, "B": {"sparse": false, "real": [[2.0], [2.0]], "imag": [[0.0], [0.0]]}}}

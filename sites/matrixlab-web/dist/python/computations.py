@@ -3,6 +3,7 @@ import time
 
 import numpy as np
 from algorithms import lu, qr_householder, cholesky_lower, solve_lu
+from errors import NotConvergedError, OutOfRangeError
 from jacobi import jacobi_svd, svd_least_squares, pseudoinverse, numerical_rank
 
 DENSE_BACKENDS = {
@@ -154,8 +155,8 @@ def calculate(op, matrix, other=None, k=0, *, capture=None):
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             return _calculate(op, matrix, other, k, capture=capture)
     except FloatingPointError as exc:
-        raise ValueError("Phép tính vượt miền số; hãy chuẩn hóa dữ liệu đầu vào.") from exc
+        raise OutOfRangeError("Phép tính vượt miền số; hãy chuẩn hóa dữ liệu đầu vào.") from exc
     except np.linalg.LinAlgError as exc:
-        raise ValueError("Không thể thực hiện: ma trận suy biến, không xác định dương hoặc thuật toán không hội tụ.") from exc
+        raise NotConvergedError("Không thể thực hiện: ma trận suy biến, không xác định dương hoặc thuật toán không hội tụ.") from exc
 
 

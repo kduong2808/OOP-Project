@@ -98,6 +98,7 @@
 .experiment-tabs button:hover { background: var(--f2-bg-hover); }
 #linear-panel { display: grid; min-width: 0; gap: 12px; }
 .linear-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.linear-files { display: flex; flex-wrap: wrap; gap: 8px; }
 .lab-download { position: relative; }
 .lab-download summary { list-style: none; }
 .lab-download summary::after { content: "▾"; margin-inline-start: 5px; }

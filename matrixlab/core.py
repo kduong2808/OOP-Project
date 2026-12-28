@@ -8,8 +8,34 @@ from scipy import linalg, sparse
 from scipy.sparse import linalg as spla
 
 
+# Same codes and record fields as the web app (dist/python/errors.py, dist/lab/solver.js).
+ERROR_CODES = {
+    'INVALID_INPUT': ('input', True),
+    'INVALID_FILE': ('input', True),
+    'SINGULAR_SYSTEM': ('numeric', True),
+    'NOT_POSITIVE_DEFINITE': ('numeric', True),
+    'NOT_CONVERGED': ('numeric', True),
+    'OUT_OF_RANGE': ('numeric', True),
+    'BUDGET_EXCEEDED': ('resource', True),
+    'INTERNAL': ('internal', False),
+}
+
+
 class MatrixError(ValueError):
-    pass
+    def __init__(self, message, code='INVALID_INPUT', **data):
+        super().__init__(message)
+        self.code = code
+        self.data = data
+
+
+def error_record(error, source='desktop'):
+    code = (error.code if isinstance(error, MatrixError)
+            else 'SINGULAR_SYSTEM' if isinstance(error, np.linalg.LinAlgError)
+            else 'OUT_OF_RANGE' if isinstance(error, (FloatingPointError, OverflowError))
+            else 'INVALID_INPUT' if isinstance(error, (ValueError, TypeError, KeyError)) else 'INTERNAL')
+    kind, recoverable = ERROR_CODES[code]
+    return {'code': code, 'kind': kind, 'source': source, 'recoverable': recoverable,
+            'message': str(error), 'data': getattr(error, 'data', {})}
 
 
 class Matrix(ABC):
@@ -23,7 +49,7 @@ class Matrix(ABC):
 
     def dense(self):
         if np.prod(self.shape) > 1_000_000:
-            raise MatrixError('Ma trận quá lớn để chuyển sang dạng đặc (tối đa 1 triệu ô).')
+            raise MatrixError('Ma trận quá lớn để chuyển sang dạng đặc (tối đa 1 triệu ô).', 'BUDGET_EXCEEDED')
         return self.data.toarray() if sparse.issparse(self.data) else self.data.copy()
 
 
@@ -152,11 +178,14 @@ class SolveOperation(MatrixOperation):
                 raise MatrixError('Giải hệ trực tiếp yêu cầu A vuông. Hãy chọn Bình phương tối thiểu cho hệ chữ nhật.')
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                result = spla.spsolve(x.tocsc(), rhs) if sparse.issparse(x) else linalg.solve(x, rhs)
+                try:
+                    result = spla.spsolve(x.tocsc(), rhs) if sparse.issparse(x) else linalg.solve(x, rhs)
+                except np.linalg.LinAlgError as exc:
+                    raise MatrixError('Hệ suy biến hoặc không thể tìm được nghiệm hữu hạn.', 'SINGULAR_SYSTEM') from exc
                 notes.extend(str(w.message) for w in caught)
             result = np.asarray(result).reshape(a.shape[1], -1)
             if not np.isfinite(result).all():
-                raise MatrixError('Hệ suy biến hoặc không thể tìm được nghiệm hữu hạn.')
+                raise MatrixError('Hệ suy biến hoặc không thể tìm được nghiệm hữu hạn.', 'SINGULAR_SYSTEM')
         return CalculationResult('Bình phương tối thiểu' if self.least_squares else 'Giải hệ',
                                  {'X': result}, {'Sai số phần dư tương đối': relative_error(x @ result, rhs)},
                                  'A X ≈ B. Với bình phương tối thiểu, phần dư có thể khác 0 ngay cả khi giải đúng.', notes)

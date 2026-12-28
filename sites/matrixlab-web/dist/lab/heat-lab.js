@@ -1,4 +1,4 @@
-import { HeatPlate } from './heat-system.js';
+import { HeatExperiment } from './heat-experiment.js';
 
 const panel = document.getElementById('heat-lab');
 const get = id => panel.querySelector('#' + id);
@@ -64,11 +64,9 @@ function stop() {
 function reset() {
   stop();
   const edges = Object.fromEntries(Object.entries(fields).map(([edge, input]) => [edge, Number(input.value)]));
-  plate = new HeatPlate(Number(get('heat-size').value), edges);
-  runs = {
-    cg: new Iteration(plate, new ConjugateGradient(), config),
-    sd: new Iteration(plate, new SteepestDescent(), config)
-  };
+  const [sd, cg] = new HeatExperiment(Number(get('heat-size').value), edges, config).createRuns();
+  plate = cg.system;
+  runs = {cg, sd};
   limit = Math.max(1, ...Object.values(edges));
   get('heat-max').textContent = format.format(limit) + ' °C';
   get('heat-mid').textContent = format.format(limit / 2) + ' °C';

@@ -1,0 +1,9 @@
+﻿Mã,Phép tính,Đáp số
+K01,Giải hệ AX = B,x = (1; 2; 3)
+K02,Giải hệ AX = B,x = (1; 2)
+K03,Giải hệ AX = B,x = (1; 2)
+K04,Bình phương tối thiểu,x = (7/6; 1/2)
+K05,Bình phương tối thiểu,"x = (1; 1), nghiệm chuẩn nhỏ nhất"
+K06,Giải hệ AX = B,x = (1; 2; 3)
+K07,SVD,giá trị kỳ dị 3; 2
+K08,Trị riêng,trị riêng i; -i

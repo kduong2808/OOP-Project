@@ -10,6 +10,7 @@ from scipy.sparse.csgraph import reverse_cuthill_mckee, structural_rank
 from scipy.sparse import linalg as sla
 
 from computations import DENSE_BACKENDS, calculate, ratio, stable_norm, validate_inputs
+from errors import BudgetExceededError, NotConvergedError, NotPositiveDefiniteError, OutOfRangeError, SingularSystemError
 
 
 MAX_DIM = 50_000
@@ -18,6 +19,7 @@ MAX_OUTPUT = 400_000
 MAX_BASIS = 2_000_000
 ITER_TOL = 1e-10
 MAX_ITER = 3_000
+PROBES = 3
 
 
 @dataclass(frozen=True)
@@ -43,7 +45,7 @@ def _csr(matrix):
 
 def _check_budget(amount, message):
     if amount > MAX_OUTPUT:
-        raise ValueError(message + " Giới hạn mỗi kết quả là 400.000 giá trị.")
+        raise BudgetExceededError(message + " Giới hạn mỗi kết quả là 400.000 giá trị.", limit=MAX_OUTPUT)
 
 
 def _positive_k_budget(length, ncv, output):
@@ -76,13 +78,23 @@ def _product(a, b):
     return a @ b
 
 
+def _probe_vectors(columns):
+    return np.random.default_rng(52).choice([-1.0, 1.0], size=(columns, PROBES))
+
+
+def _probe_residual(difference, a):
+    """Estimate ‖E‖F/‖A‖F from E·Z.
+
+    Entries of Z are independent ±1, so the mean of ‖EZ‖F² is PROBES·‖E‖F².
+    Dividing by ‖Z‖F = sqrt(PROBES·n) instead would understate the residual by sqrt(n).
+    """
+    return ratio(stable_norm(difference), stable_norm(a.data) * math.sqrt(PROBES))
+
+
 def _factor_probes(a, left, right):
-    """Estimate factor residual by three independent matrix-vector products."""
-    rng = np.random.default_rng(52)
-    vectors = rng.choice([-1.0, 1.0], size=(a.shape[1], 3))
-    expected = a @ vectors
-    return ratio(stable_norm(expected - left @ (right @ vectors)),
-                 stable_norm(a.data) * stable_norm(vectors))
+    """Estimate the relative factor residual without forming left @ right."""
+    vectors = _probe_vectors(a.shape[1])
+    return _probe_residual(a @ vectors - left @ (right @ vectors), a)
 
 
 def _lu(a):
@@ -106,12 +118,12 @@ def _cholesky(a):
     factor = sla.splu(ordered.tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0,
                       options={"SymmetricMode": True, "Equil": False})
     if np.any(factor.perm_r != np.arange(a.shape[0])):
-        raise ValueError("Cholesky thưa yêu cầu A xác định dương.")
+        raise NotPositiveDefiniteError("Cholesky thưa yêu cầu A xác định dương.")
     diagonal = factor.U.diagonal()
     if np.any(diagonal.real <= 0) or np.any(
         np.abs(diagonal.imag) > 1e-12 * np.abs(diagonal.real)
     ):
-        raise ValueError("Cholesky thưa yêu cầu A xác định dương.")
+        raise NotPositiveDefiniteError("Cholesky thưa yêu cầu A xác định dương.")
     left = factor.L.multiply(np.sqrt(diagonal.real)[None, :]).tocsc()
     _check_budget(left.nnz, "Phân rã Cholesky tạo quá nhiều phần tử khác 0.")
     right = left.conj().T
@@ -142,7 +154,7 @@ def _solve(a, b, least_squares):
             rhs = b[:, col].toarray().ravel().astype(dtype, copy=False)
             solution, stop, *_ = sla.lsmr(a, rhs, atol=ITER_TOL, btol=ITER_TOL, maxiter=MAX_ITER)
             if stop in (3, 6, 7):
-                raise ValueError("LSMR chưa hội tụ tin cậy. Hãy kiểm tra điều kiện hoặc chuẩn hóa hệ.")
+                raise NotConvergedError("LSMR chưa hội tụ tin cậy. Hãy kiểm tra điều kiện hoặc chuẩn hóa hệ.")
             x[:, col] = solution
         else:
             rhs = rhs_matrix[:, col]
@@ -256,7 +268,7 @@ def _qr(a):
             x, y = rows[col].get(col, 0), rows[row][col]
             updates += len(rows[col]) + len(rows[row])
             if updates > 1_000_000 or len(rotations) >= MAX_OUTPUT // 4:
-                raise ValueError("QR thưa tạo quá nhiều phép xoay hoặc fill-in cho trình duyệt.")
+                raise BudgetExceededError("QR thưa tạo quá nhiều phép xoay hoặc fill-in cho trình duyệt.")
             ax, ay = abs(x), abs(y)
             r = math.hypot(ax, ay)
             phase = x / ax if ax else 1.0
@@ -276,14 +288,13 @@ def _qr(a):
             rows[col], rows[row] = top, bottom
             rotations.append((col, row, cosine, sine))
     upper = from_rows(rows[:rank_limit], (rank_limit, n), a.dtype)
-    rng = np.random.default_rng(52)
-    vectors = rng.choice([-1.0, 1.0], size=(n, 3))
-    reconstructed = np.zeros((m, 3), dtype=a.dtype)
+    vectors = _probe_vectors(n)
+    reconstructed = np.zeros((m, PROBES), dtype=a.dtype)
     reconstructed[:rank_limit] = upper @ vectors
     for i, j, c, s in reversed(rotations):
         x, y = reconstructed[i].copy(), reconstructed[j].copy()
         reconstructed[i], reconstructed[j] = c * x - s * y, np.conj(s) * x + c * y
-    residual = ratio(stable_norm(a @ vectors - reconstructed), stable_norm(a.data) * stable_norm(vectors))
+    residual = _probe_residual(a @ vectors - reconstructed, a)
     q = _materialize_q(m, rank_limit, rotations, a.dtype)
     if q is not None:
         parts = {"Q": q, "R": upper}
@@ -392,10 +403,10 @@ def calculate_sparse(op, matrix, other=None, k=0):
             if not all(np.isfinite(value) for value in metrics.values()):
                 raise ValueError("Chỉ số kiểm chứng vượt miền số hữu hạn.")
     except sla.ArpackNoConvergence as exc:
-        raise ValueError("Bộ giải lặp chưa hội tụ. Hãy giảm k hoặc chuẩn hóa ma trận.") from exc
+        raise NotConvergedError("Bộ giải lặp chưa hội tụ. Hãy giảm k hoặc chuẩn hóa ma trận.") from exc
     except (FloatingPointError, np.linalg.LinAlgError, sla.ArpackError) as exc:
-        raise ValueError("Tính toán thưa gặp lỗi số. Hãy chuẩn hóa đầu vào hoặc giảm k.") from exc
+        raise OutOfRangeError("Tính toán thưa gặp lỗi số. Hãy chuẩn hóa đầu vào hoặc giảm k.") from exc
     except RuntimeError as exc:
-        raise ValueError("Không phân rã được ma trận thưa. Hãy kiểm tra tính suy biến và điều kiện của ma trận.") from exc
+        raise SingularSystemError("Không phân rã được ma trận thưa. Hãy kiểm tra tính suy biến và điều kiện của ma trận.") from exc
     return SparseResult(parts, metrics, details, (time.perf_counter() - start) * 1000,
                         f"SciPy {scipy_version} · {algorithm}")

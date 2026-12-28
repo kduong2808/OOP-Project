@@ -5,7 +5,7 @@ function chartColors() {
  const style=getComputedStyle(document.querySelector('.lab'));
  return Object.fromEntries(['ink','surface','line','lab-sd','lab-cg'].map(name=>[name,style.getPropertyValue('--'+name).trim()]));
 }
-let runs, timer, rows=[], usedSeed, benchmarkVersion=0;
+let config=new ExperimentConfig(LAB_CONFIG), runs, timer, rows=[], benchmarkVersion=0;
 const table=(header,body)=>'<table><thead><tr>'+header.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 function stop(){clearInterval(timer);timer=null;}
 function drawSolution(theme){
@@ -50,12 +50,13 @@ function render(){
  });
  c.setLineDash([]);
  el('summary').innerHTML=table(['Phương pháp','Bước','Phần dư','Sai số nghiệm','Thời gian (ms)'],runs.map((r,i)=>[labels[i],r.history.length-1,r.history.at(-1).toExponential(3),r.solutionError().toExponential(3),r.ms.toFixed(3)]));
- el('status').textContent=runs.every(r=>r.done)?convergenceSummary(runs[1],runs[0],LAB_CONFIG.tolerance):(timer?'Đang chạy':'Sẵn sàng chạy từng bước');
+ el('status').textContent=runs.every(r=>r.done)?convergenceSummary(runs[1],runs[0],config.tolerance):(timer?'Đang chạy':'Sẵn sàng chạy từng bước');
 }
-function reset(){stop();benchmarkVersion++;el('bench').disabled=false;const input=el('seed');if(!input.value||!input.checkValidity()){input.value=LAB_CONFIG.seed;}usedSeed=Number(input.value);
- const preset=LAB_CONFIG.presets[el('preset').selectedIndex],s=new TridiagonalSystem(preset,usedSeed);
- runs=[new Iteration(s,new SteepestDescent(),LAB_CONFIG),new Iteration(s,new ConjugateGradient(),LAB_CONFIG)];
- el('system').textContent='N = '+s.n+' · Đường chéo = '+s.diagonal+' · Hai đường chéo kề = '+s.off+' · Dung sai = '+LAB_CONFIG.tolerance;
+function reset(){stop();benchmarkVersion++;el('bench').disabled=false;const input=el('seed');if(!input.value||!input.checkValidity()){input.value=config.seed;}
+ config=config.with({seed:Number(input.value),preset:config.presets[el('preset').selectedIndex]});
+ runs=new LinearExperiment(config).createRuns();
+ const s=runs[0].system;
+ el('system').textContent='N = '+s.n+' · Đường chéo = '+s.diagonal+' · Hai đường chéo kề = '+s.off+' · Dung sai = '+config.tolerance+' · Tối đa '+config.maxSteps+' bước';
  rows=[];el('benchCsv').disabled=true;el('results').replaceChildren();render();}
 function advance(){
  try{
@@ -69,8 +70,13 @@ function advance(){
 function start(){stop();if(!runs.every(r=>r.done))timer=setInterval(advance,Number(el('speed').value));render();}
 function download(name,blob){if(blob) downloadFile(blob,name);}
 const csv=(name,records)=>download(name,new Blob([records.map(r=>r.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-LAB_CONFIG.presets.forEach(p=>el('preset').add(new Option(p.name)));
-el('seed').value=LAB_CONFIG.seed;el('seed').onchange=el('preset').onchange=el('reset').onclick=reset;
+function showConfig(){
+ el('preset').replaceChildren(...config.presets.map(p=>new Option(p.name)));
+ el('preset').selectedIndex=config.presets.indexOf(config.preset);
+ el('seed').value=config.seed;
+}
+showConfig();
+el('seed').onchange=el('preset').onchange=el('reset').onclick=reset;
 document.addEventListener('matrixlab:experimentchange', ({detail}) => {
   if (detail !== 'linear-tab' && timer) {
     stop();
@@ -80,14 +86,25 @@ document.addEventListener('matrixlab:experimentchange', ({detail}) => {
 el('start').onclick=start;el('pause').onclick=()=>{stop();render();};el('step').onclick=()=>{stop();advance();};el('speed').onchange=()=>{if(timer)start();};
 el('png').onclick=()=>el('chart').toBlob(blob=>download('phan-du.png',blob));
 el('csv').onclick=()=>csv('phan-du.csv',[['method','iteration','relative_residual'],...runs.flatMap((run,i)=>run.history.map((r,k)=>[labels[i],k,r]))]);
-el('json').onclick=()=>download('thi-nghiem.json',new Blob([JSON.stringify({...LAB_CONFIG,preset:LAB_CONFIG.presets[el('preset').selectedIndex],seed:usedSeed},null,2)],{type:'application/json'}));
+el('json').onclick=()=>download('thi-nghiem.json',new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));
+el('configOpen').onclick=()=>el('configFile').click();
+el('configFile').onchange=async()=>{
+ const file=el('configFile').files[0], status=el('bundleStatus');
+ if(!file)return;
+ try{
+  // Validate everything first, so a bad file leaves the current experiment untouched.
+  config=ExperimentConfig.parse(await file.text());
+  showConfig();reset();
+  status.textContent='Đã nạp cấu hình từ '+file.name+'. Nhấn Chạy để lặp lại thí nghiệm.';
+ }catch(error){status.textContent=error.message;}
+ finally{el('configFile').value='';}
+};
 const columns=['N','Phương pháp','Bước','Phần dư','Sai số nghiệm','ms'];
 el('bundle').onclick=async()=>{
  const button=el('bundle'), status=el('bundleStatus');
  button.disabled=true;status.textContent='Đang đóng gói…';
  try{
   const zip=new JSZip();
-  const config={...LAB_CONFIG,preset:LAB_CONFIG.presets[el('preset').selectedIndex],seed:usedSeed};
   zip.file('config.json',JSON.stringify(config,null,2));
   zip.file('he-tuyen-tinh.matrixlab',JSON.stringify(runs[0].system.desktopSession()));
   const history=[['method','iteration','relative_residual'],...runs.flatMap((run,i)=>run.history.map((r,k)=>[labels[i],k,r]))];
@@ -111,7 +128,7 @@ el('bench').onclick=async()=>{
  el('results').textContent='Đang đo…';
  let deadline=performance.now()+12;
  try {
-  for(const row of benchmarkSteps({...LAB_CONFIG,seed:usedSeed})){
+  for(const row of benchmarkSteps(config)){
    if(row) completed.push(row);
    if(performance.now()>=deadline){
     await new Promise(resolve=>setTimeout(resolve,0));

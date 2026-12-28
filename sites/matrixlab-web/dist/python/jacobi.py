@@ -1,6 +1,8 @@
 """Economy SVD by cyclic one-sided Jacobi rotations (complex or real)."""
 import numpy as np
 
+from errors import NotConvergedError
+
 
 def _complete_basis(columns, first):
     """Complete the left singular basis for exact zero singular values."""
@@ -71,7 +73,7 @@ def jacobi_svd(values):
         if not changed:
             break
     else:
-        raise ValueError('SVD Jacobi chưa hội tụ sau 80 lượt quét.')
+        raise NotConvergedError('SVD Jacobi chưa hội tụ sau 80 lượt quét.', sweeps=80)
     column_peaks = np.max(np.abs(work), axis=0)
     lengths = np.linalg.norm(work / np.where(column_peaks > 0, column_peaks, 1), axis=0) * column_peaks
     order = np.argsort(-lengths, kind='stable')
@@ -168,7 +170,7 @@ def jacobi_svd_batch(values, tolerance=None):
         if not changed:
             break
     else:
-        raise ValueError('SVD Jacobi chưa hội tụ sau 80 lượt quét.')
+        raise NotConvergedError('SVD Jacobi chưa hội tụ sau 80 lượt quét.', sweeps=80)
     work = work.transpose(0, 2, 1)
     v = v.transpose(0, 2, 1)
     lengths = np.linalg.norm(work, axis=1)
