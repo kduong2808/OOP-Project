@@ -1,10 +1,11 @@
 import { MatrixEditor } from './editor.js?v=enter-navigation';
 import { matrixTable } from './matrix-table.js';
 import { setupAccount } from './account.js';
+import { setupCustomSolver } from './custom-solver.js?v=custom-solver';
 import { readWorkbookMatrices, textMatrixRecord, writeMatrixWorkbook } from './workbook-import.js?v=matrix-files';
 import { downloadFile } from './file-download.js';
 import { transformPlot, latexReport } from './matrix-tools.js';
-import { readMatrixImage } from './image-import.js';
+import { readMatrixImage } from './image-import.js?v=ocr-2';
 
 const $ = id => document.getElementById(id);
 const icons = {
@@ -52,7 +53,7 @@ document.querySelectorAll('[data-icon]').forEach(el => el.replaceChildren(icon(e
 const groups = {
   decomposition: ['LU', 'QR', 'Cholesky', 'SVD'],
   eigen: ['Trị riêng'],
-  solve: ['Giải AX = B', 'Giải hệ bằng RREF', 'Bình phương tối thiểu', 'So sánh LU / QR / CG / SD'],
+  solve: ['Giải AX = B', 'Giải hệ bằng RREF', 'Bình phương tối thiểu', 'So sánh LU / QR / CG / SD', 'Thuật toán của bạn'],
   study: ['Biến đổi sơ cấp', 'Tính chất ma trận', 'Không gian vector', 'Biến đổi 2D'],
   basic: ['A + B', 'A − B', 'A × B', 'Chuyển vị', 'Liên hợp chuyển vị', 'Thống kê', 'Nghịch đảo',
     'Giả nghịch đảo', 'RREF'
@@ -79,6 +80,7 @@ const help = {
   'Tính chất ma trận': 'Kiểm tra cấu trúc, xác định dương, hạng số và số điều kiện của A.',
   'Không gian vector': 'Tìm cơ sở không gian cột, không gian hàng và nghiệm thuần nhất của A.',
   'So sánh LU / QR / CG / SD': 'Dùng A vuông dạng đặc. CG và SD yêu cầu A Hermitian xác định dương.',
+  'Thuật toán của bạn': 'Viết một bộ giải AX = B bằng Python. Web chạy nó cùng LU, QR, CG, SD và tự tính phần dư. A vuông, dạng đặc, tối đa 128 × 128.',
   'Biến đổi 2D': 'Nhập A thực 2 × 2 và vector B thực 2 × 1 để xem trước và sau biến đổi.',
   'Giải hệ bằng RREF': 'Phân loại nghiệm theo từng cột của B. Dùng ma trận đặc, A và B cùng số hàng.',
   'Bình phương tối thiểu': 'Tìm X làm nhỏ nhất ‖AX − B‖. A và B có cùng số hàng.',
@@ -94,8 +96,9 @@ const help = {
 const rrefSolve = 'Giải hệ bằng RREF';
 const rowEdit = 'Biến đổi sơ cấp';
 const compare = 'So sánh LU / QR / CG / SD';
+const custom = 'Thuật toán của bạn';
 const transform = 'Biến đổi 2D';
-const binary = new Set(['Giải AX = B', rrefSolve, 'Bình phương tối thiểu', 'A + B', 'A − B', 'A × B', compare, transform]);
+const binary = new Set(['Giải AX = B', rrefSolve, 'Bình phương tối thiểu', 'A + B', 'A − B', 'A × B', compare, custom, transform]);
 const seeds = [{
   name: 'A',
   source: '4 1 2\n1 3 0\n2 0 5',
@@ -211,7 +214,8 @@ function editorState() {
     b: '',
     bDraft: editorB.draft(),
     k: $('k-value').value,
-    digits: Number($('digits').value)
+    digits: Number($('digits').value),
+    code: customSolver.source
   };
 }
 
@@ -228,6 +232,7 @@ const equations = {
   'Tính chất ma trận': 'A',
   'Không gian vector': 'Ax = 0',
   'So sánh LU / QR / CG / SD': 'A · X = B',
+  'Thuật toán của bạn': 'A · X = B',
   'Biến đổi 2D': 'v → Av',
   'Bình phương tối thiểu': 'min ‖A · X − B‖₂',
   'A + B': 'A + B',
@@ -253,6 +258,8 @@ function selectOperation(op) {
   $('operation-hint').textContent = help[op];
   $('second-input').hidden = !binary.has(op);
   $('row-options').hidden = op !== rowEdit;
+  $('custom-options').hidden = op !== custom;
+  if (op === custom) void customSolver.start();
   updateRowFields();
   $('k-field').hidden = !['SVD', 'Trị riêng'].includes(op);
   const activeGroup = groupFor(op);
@@ -482,7 +489,7 @@ function displayRun(run) {
   snapshot.textContent =
     `${labels[run.op]||run.op} · Đầu vào ${run.a.name}${run.b?` và ${run.b.name}`:''}`;
   content.append(snapshot);
-  if ((run.op === rrefSolve || run.op === compare || groups.study.includes(run.op)) && run.details) {
+  if ((run.op === rrefSolve || run.op === compare || run.op === custom || groups.study.includes(run.op)) && run.details) {
     const classification = document.createElement('p');
     classification.className = 'explanation';
     classification.textContent = run.details;
@@ -646,6 +653,7 @@ function applyProject(data) {
     } else {
       loadB(editor.b || 'B');
     }
+    if (typeof editor.code === 'string') customSolver.restore(editor.code);
     selectOperation(editor.op);
     $('k-value').value = editor.k;
     if ([4, 7, 10, 12].includes(editor.digits)) $('digits').value = editor.digits;
@@ -689,7 +697,7 @@ function bootWorker() {
   $('calculate').disabled = true;
   $('open-project').disabled = true;
   $('calculate-label').textContent = 'Đang tải bộ tính…';
-  worker = new Worker('worker.js?v=solver-contract', {
+  worker = new Worker('worker.js?v=custom-solver', {
     type: 'module'
   });
   worker.onmessage = async ({
@@ -799,7 +807,7 @@ async function run() {
     targetRow: Number($('target-row').value),
     sourceRow: Number($('source-row').value),
     factor: $('row-factor').value
-  } : undefined;
+  } : op === custom ? {source: customSolver.source} : undefined;
   const snapshot = {
     id,
     op,
@@ -917,7 +925,7 @@ function exportReport(run = displayed) {
     "'": '&#39;'
   } [c]));
   const body =
-    `${run.status}\n${run.backend}\nk = ${run.k}\nThời gian: ${run.ms??'—'} ms\n\nA: ${run.a.name}\n${run.a.source}${run.b?`\n\nB: ${run.b.name}\n${run.b.source}`:''}\n\n${run.result}\n\n${run.verify}\n\n${run.details}`;
+    `${run.status}\n${run.backend}\nk = ${run.k}\nThời gian: ${run.ms??'—'} ms\n\nA: ${run.a.name}\n${run.a.source}${run.b?`\n\nB: ${run.b.name}\n${run.b.source}`:''}\n\n${run.result}\n\n${run.verify}\n\n${run.details}${run.options?.source?`\n\nMã thuật toán\n${run.options.source}`:''}`;
   download(
     `<!doctype html><html lang="vi"><meta charset="utf-8"><title>MatrixLab · ${escape(run.op)}</title><style>body{font:16px/1.7 system-ui;margin:40px;color:#30294a}pre{white-space:pre-wrap;padding:24px;background:#f6f3fc;border-radius:16px}</style><h1>MatrixLab · ${escape(run.op)}</h1><p>${escape(run.id)}</p><pre>${escape(body)}</pre>`,
     `MatrixLab_${run.op.replaceAll(' ','_')}.html`, 'text/html;charset=utf-8');
@@ -1036,6 +1044,7 @@ const editorServices = {
 };
 const editorA = new MatrixEditor($('a-editor'), 'A', editorServices);
 const editorB = new MatrixEditor($('b-editor'), 'B', editorServices);
+const customSolver = setupCustomSolver({changed, showError, clearError, confirm: confirmAction, download});
 for (const host of [$('a-editor'), $('b-editor')]) {
   host.querySelectorAll('[data-icon]').forEach(element => element.replaceChildren(icon(element.dataset.icon)));
 }
@@ -1235,7 +1244,7 @@ async function importImage(file, editor) {
   $('image-review-title').textContent = `Kiểm tra dữ liệu cho ma trận ${editor.operand}`;
   $('image-review-preview').src = url;
   $('image-review-source').value = source;
-  $('image-review-error').textContent = source ? '' :
+  $('image-review-error').textContent = source.includes('?') ? 'Dấu ? là chữ số chưa đọc chắc. Hãy nhìn ảnh và điền lại.' : source ? '' :
     'Không nhận dạng được số. Bạn có thể nhập dữ liệu theo ảnh hoặc thử ảnh rõ hơn.';
   reviewDialog.showModal();
   $('image-review-source').focus();
@@ -1257,6 +1266,7 @@ $('image-review-form').addEventListener('submit', async event => {
     if (review.version !== editVersion || busy) throw new Error('Phiên đã thay đổi. Hãy chọn lại ảnh.');
     const source = $('image-review-source').value.trim();
     if (!source) throw new Error('Hãy nhập ít nhất một hàng số.');
+    if (source.includes('?')) throw new Error('Còn dấu ? chưa điền. Hãy nhìn ảnh và thay bằng chữ số đúng.');
     const matrix = await request('parse', {name: review.editor.operand, source, sparse: false});
     if (!reviewDialog.open || imageReview !== review) return;
     if (review.version !== editVersion || busy) throw new Error('Phiên đã thay đổi. Hãy chọn lại ảnh.');

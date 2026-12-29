@@ -66,6 +66,7 @@ python sites/matrixlab-web/test_web.py             # lõi web, 23 ca
 python sites/matrixlab-web/test_units.py           # từng lớp của Bàn tính U01–U12
 python sites/matrixlab-web/test_cases.py           # ca chuẩn K01–K08, ca lỗi L01–L07
 python sites/matrixlab-web/test_contract.py        # hợp đồng bộ giải H, hợp đồng lỗi E, phép thử thưa S
+python sites/matrixlab-web/test_custom.py          # bộ giải do người dùng viết T01–T12
 node --test sites/matrixlab-web/test_lab.mjs       # phòng thí nghiệm C01–C14, L08
 node sites/matrixlab-web/test_editor.mjs           # bảng nhập ma trận
 python tests/ui_smoke.py                           # mở cửa sổ desktop, tính SVD, vẽ biểu đồ

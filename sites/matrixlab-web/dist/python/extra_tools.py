@@ -5,6 +5,7 @@ import numpy as np
 
 from algorithms import cholesky_lower
 from computations import stable_norm
+from custom_solver import compare_custom
 from direct_solvers import LUSolver, QRSolver
 from iterative_solvers import ConjugateGradientSolver, SteepestDescentSolver
 from jacobi import jacobi_svd, numerical_rank
@@ -17,7 +18,8 @@ PROPERTIES = "Tính chất ma trận"
 SPACES = "Không gian vector"
 COMPARE = "So sánh LU / QR / CG / SD"
 TRANSFORM = "Biến đổi 2D"
-TOOLS = (ROW_EDIT, PROPERTIES, SPACES, COMPARE, TRANSFORM)
+CUSTOM = "Thuật toán của bạn"
+TOOLS = (ROW_EDIT, PROPERTIES, SPACES, COMPARE, TRANSFORM, CUSTOM)
 
 
 def norm_ratio(values, scale):
@@ -118,7 +120,8 @@ def vector_spaces(matrix, a):
 
 
 # The only place that names concrete solvers from both subsystems.
-COMPARISON = SolverComparison((LUSolver(), QRSolver(), ConjugateGradientSolver(), SteepestDescentSolver()))
+BUILT_IN = (LUSolver(), QRSolver(), ConjugateGradientSolver(), SteepestDescentSolver())
+COMPARISON = SolverComparison(BUILT_IN)
 
 
 def compare(a, b, comparison=COMPARISON):
@@ -141,6 +144,8 @@ def calculate_tool(op, matrix, other, options):
             result = vector_spaces(matrix, a)
         elif op == COMPARE:
             result = compare(a, other.dense() if other is not None else None)
+        elif op == CUSTOM:
+            result = compare_custom(a, other.dense() if other is not None else None, options.get("source"), BUILT_IN)
         else:
             if a.shape != (2, 2) or other is None or other.shape != (2, 1):
                 raise ValueError("Biến đổi 2D cần A kích thước 2 × 2 và vector B kích thước 2 × 1.")

@@ -40,6 +40,8 @@ Kiểm tra với hai tài khoản khác nhau. Tài khoản thứ hai bắt đầ
 
 - 22 phép tính, gồm RREF của A trong nhóm **Phép toán cơ bản** và **Giải hệ bằng RREF** trong nhóm **Giải hệ**. Giải hệ Gauss–Jordan phân loại theo từng cột B và trả nghiệm riêng cùng cơ sở nghiệm thuần nhất khi cần.
 - **Công cụ học tập** gồm biến đổi sơ cấp trên hàng, phân tích tính chất, tìm cơ sở các không gian vector và đồ thị biến đổi 2D. Đồ thị cho phép thử trực tiếp các phần tử A và B. Phép tính trong lịch sử lưu đầu vào và kết quả lúc bấm tính.
+- **Đọc ma trận từ ảnh**: `matrix-layout.js` làm sạch, xoay thẳng ảnh, bỏ khung và ngoặc rồi tách từng ô; `image-import.js` nhận dạng chữ số bằng Tesseract.js (tải từ CDN). Chữ số chưa chắc hiện dấu `?` để người dùng điền. Đọc số phức và chữ viết tay còn kém.
+- **Thuật toán của bạn**: viết lớp Python kế thừa `LinearSolver` ngay trên trang, chạy cùng LU, QR, CG, SD trên một hệ. Khung so sánh tự tính phần dư từ A, B gốc. Mã chạy trong Web Worker của trình duyệt người dùng, không gửi lên máy chủ; nút Hủy dừng được vòng lặp vô hạn. Đây không phải hộp cát bảo mật, chỉ chạy mã bạn hiểu. Mã mẫu ở `dist/python/samples/`.
 - **So sánh LU / QR / CG / SD** đo phần dư, thời gian của mỗi phương pháp và số vòng lặp lớn nhất trong các cột B. CG/SD cần A Hermitian xác định dương, dung sai phần dư cho từng cột là 10⁻¹⁰ và tối đa 1.000 vòng. Các công cụ mới nhận ma trận đặc tối đa 128 × 128. Đồ thị yêu cầu A thực 2 × 2 và B thực 2 × 1.
 - **Xem từng bước** minh họa LU, QR, Cholesky, giải hệ bằng LU, Gauss–Jordan và biến đổi sơ cấp trên ma trận đặc. Có nút lùi, tiến và chạy tự động. Phần minh họa giới hạn 12 × 12. Với giải hệ bằng RREF, kích thước này tính trên ma trận ghép.
 - Trong bảng ô A và B, **Enter** sang ô kế tiếp theo hàng và **Shift+Enter** về ô trước. **Ctrl+Enter** chạy phép tính.
@@ -93,6 +95,7 @@ matrixlab-web/
   test_web.py               # Kiểm thử đúng bridge phát hành
   test_units.py             # Từng lớp của Bàn tính, ca U
   test_cases.py             # Ca chuẩn K, ca lỗi L trên web và desktop
+  test_custom.py            # Bộ giải do người dùng viết, ca T
   test_contract.py          # Hợp đồng bộ giải, hợp đồng lỗi, phép thử thưa
   test_lab.mjs              # Phòng thí nghiệm CG/SD
 ```
@@ -106,6 +109,7 @@ python -B test_web.py
 python -B test_units.py
 python -B test_cases.py
 python -B test_contract.py
+python -B test_custom.py
 node --test test_lab.mjs
 node test_editor.mjs
 ```

@@ -77,7 +77,8 @@ class WebBridgeTests(unittest.TestCase):
                 if op == "Biến đổi 2D":
                     a = dict(name="A", source="0 -1\n1 0", sparse=False)
                     b = dict(name="B", source="2\n1", sparse=False)
-                options = dict(rowAction="swap", targetRow=1, sourceRow=2)
+                options = dict(rowAction="swap", targetRow=1, sourceRow=2,
+                               source=(Path(__file__).parent / 'dist/python/samples/khung.py').read_text(encoding='utf-8'))
                 result = call('calculate', dict(op=op, a=a, b=b, k=0, digits=7, options=options))
                 self.assertTrue(result['components'])
                 self.assertGreaterEqual(result['ms'], 0)

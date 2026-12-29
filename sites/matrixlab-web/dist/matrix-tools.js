@@ -114,6 +114,7 @@ export function latexReport(run) {
     ['Đầu vào A', run.a.name + '\n' + run.a.source]
   ];
   if (run.b) sections.push(['Đầu vào B', run.b.name + '\n' + run.b.source]);
+  if (run.options?.source) sections.push(['Mã thuật toán', run.options.source]);
   const components = Object.entries(run.components || {});
   const output = components.length ? components.map(([name, record]) => name + '\n' + record.source).join('\n\n') : run.result;
   sections.push(['Kết quả', output || '—']);

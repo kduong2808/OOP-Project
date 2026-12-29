@@ -2537,3 +2537,24 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.custom-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .6rem;
+}
+
+.custom-toolbar select {
+  min-height: 40px;
+  width: auto;
+}
+
+#custom-code {
+  line-height: 1.55;
+  min-height: 300px;
+  overflow: auto;
+  tab-size: 4;
+  white-space: pre;
+}

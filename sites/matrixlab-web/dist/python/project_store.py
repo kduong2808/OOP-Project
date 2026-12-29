@@ -155,6 +155,8 @@ def validate_project(payload, operations):
         if (not all(isinstance(editor.get(key), str) for key in ("k", "b", "op"))
                 or editor["op"] not in operations):
             raise ValueError("Dữ liệu vùng soạn thảo không hợp lệ.")
+        if "code" in editor and (not isinstance(editor["code"], str) or len(editor["code"]) > 20_000):
+            raise ValueError("Mã thuật toán trong dự án không hợp lệ.")
         if "bDraft" in editor:
             _validate_draft(editor["bDraft"])
     return matrices, payload["runs"], editor, cells

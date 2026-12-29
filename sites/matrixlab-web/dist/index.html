@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Allura&amp;family=Nunito+Sans:wght@400;600;700;800;900&amp;family=JetBrains+Mono:wght@400;500&amp;family=Patrick+Hand&amp;display=swap" rel="stylesheet">
   <script src="theme.js?v=switch-1"></script>
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@32,800&amp;display=swap&amp;text=MatrixLab" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=image-import">
+  <link rel="stylesheet" href="styles.css?v=custom-solver">
   <link rel="stylesheet" href="workbench-theme.css?v=calculate-button-7">
   <link rel="icon" href="favicon.svg?v=matrix-m3" type="image/svg+xml">
   <link rel="stylesheet" href="theme-switch.css?v=violet-2">
@@ -80,6 +80,17 @@
             </details>
             <div class="run-actions"><div class="engine-status" id="engine-status" role="status"><span class="engine-dot"></span><span id="engine-text">Đang chuẩn bị bộ tính toán…</span></div><button id="calculate" class="button primary" aria-keyshortcuts="Control+Enter Meta+Enter" aria-describedby="engine-status" disabled><svg class="calculate-play" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 11 7-11 7Z"/></svg><span class="calculate-spinner" aria-hidden="true"></span><span id="calculate-label">Đang tải bộ tính…</span><kbd aria-hidden="true">Ctrl ↵</kbd></button><button id="cancel" class="button outline" hidden>Hủy</button><button type="button" id="jump-to-results" class="button outline workbench-jump" hidden>Xem kết quả</button></div>
           </div>
+          <fieldset id="custom-options" class="row-options custom-options" hidden>
+            <legend>Bộ giải của bạn (Python)</legend>
+            <div class="custom-toolbar">
+              <label for="custom-sample">Mã mẫu</label><select id="custom-sample"><option value="jacobi">Jacobi</option><option value="gauss_seidel">Gauss–Seidel</option><option value="khung">Khung trống</option></select><button type="button" id="custom-load" class="button small outline">Dùng mẫu</button>
+              <button type="button" id="custom-open" class="text-button">Mở tệp .py</button><button type="button" id="custom-save" class="text-button">Tải mã về</button>
+            </div>
+            <label class="sr-only" for="custom-code">Mã Python của bộ giải</label>
+            <textarea id="custom-code" rows="16" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="custom-hint"></textarea>
+            <p id="custom-hint" class="field-hint">Viết lớp kế thừa <code>LinearSolver</code>, đặt <code>name</code> và trả về <code>SolveReport(nghiệm, số vòng, hội tụ)</code>. Có sẵn <code>np</code>. Mã chạy trong trình duyệt của bạn; chỉ chạy mã bạn hiểu. Nếu chạy mãi không dừng, bấm Hủy. Bấm Esc rồi Tab để rời ô này.</p>
+            <input type="file" id="custom-file" accept=".py,.txt" hidden>
+          </fieldset>
           <div class="card-heading"><div class="heading-with-icon"><span class="letter-icon lavender" aria-hidden="true">A</span><h2 id="input-title">Ma trận A</h2></div><button id="import-matrix" class="button small outline" aria-label="Nhập tệp cho ma trận A"><span data-icon="upload"></span>Nhập tệp</button></div>
           <div id="a-editor"></div>
           <section id="second-input" class="second-input" aria-labelledby="b-heading" hidden>
@@ -192,5 +203,5 @@
           <div class="matrix-utilities"><div><button id="paste-matrix" class="text-button"><span data-icon="clipboard"></span>Dán</button><button id="random-matrix" class="text-button"><span data-icon="shuffle"></span>Ngẫu nhiên</button><button id="clear-matrix" class="text-button"><span data-icon="erase"></span>Xóa</button></div><button id="store-matrix" class="text-button primary-text"><span data-icon="plus"></span>Lưu vào kho</button></div>
           <div class="export-input"><label for="export-format">Xuất đầu vào A</label><select id="export-format"><option value="csv">CSV</option><option value="xlsx">Excel</option><option value="txt">TXT</option><option value="mtx">MTX</option><option value="npz">NPZ</option></select><button id="export-input" class="text-button" aria-label="Tải ma trận A"><span data-icon="download"></span>Tải về</button></div>
 </template>
-<script src="lab/vendor/jszip.min.js"></script><script type="module" src="app.js?v=solver-contract"></script>
+<script src="lab/vendor/jszip.min.js"></script><script type="module" src="app.js?v=ocr-2"></script>
 </body></html>

@@ -20,7 +20,7 @@ const ready = (async () => {
   await runtime.loadPackage('numpy');
   runtime.FS.mkdirTree('/matrixlab');
   const modules = ['matrix_files.py', 'algorithms.py', 'jacobi.py', 'computations.py', 'project_store.py', 'bridge.py', 'sparse_engine.py', 'sparse_algorithms.py', 'row_reduction.py', 'extra_tools.py',
-    'errors.py', 'solver_contract.py', 'direct_solvers.py', 'iterative_solvers.py'];
+    'errors.py', 'solver_contract.py', 'direct_solvers.py', 'iterative_solvers.py', 'custom_solver.py'];
   await Promise.all(modules.map(async file => {
     const url = new URL(`python/${file}`, self.location);
     url.search = self.location.search;
